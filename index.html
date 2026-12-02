@@ -27,7 +27,14 @@
   .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
   .card{background:var(--card);border-radius:22px;box-shadow:0 6px 24px rgba(150,60,120,.10);border:2px solid var(--line)}
   .left{position:sticky;top:12px;display:grid;gap:14px}
-  .preview{padding:14px}
+  .preview{padding:14px;position:relative}
+  .loader{display:none;position:absolute;inset:54px 14px 14px;border-radius:16px;place-items:center;align-content:center;gap:10px;
+    background:linear-gradient(#f6d7ea,#fde9d6);color:var(--purple);font-weight:700;font-size:14px;z-index:2}
+  .preview.loading .loader{display:grid}
+  .preview.loading .viewChar,.preview.loading .viewItem{visibility:hidden}
+  .spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(138,43,216,.2);border-top-color:var(--pink);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
   .preview .viewSeg{max-width:320px;margin:0 auto 10px}
   .preview[data-view="char"] .viewItem,.preview[data-view="item"] .viewChar{display:none}
   .preview .flats{margin-top:0}
@@ -94,7 +101,9 @@
   .disabled{opacity:.35;pointer-events:none;filter:grayscale(.6)}
   .hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
 
-  .drop{border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
+  .drop{position:relative;border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
+  .drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+  .drop .pickBtn{display:inline-block;margin-top:8px;pointer-events:none}
   .drop.over{border-color:var(--pink);background:#fff0f7}
   .checker{background-color:#fff;background-image:linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%),linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%);background-size:16px 16px;background-position:0 0,8px 8px}
   #zoom{width:120px;height:120px;border-radius:10px;border:2px solid #fff;box-shadow:0 0 0 2px #c9d9f6;image-rendering:pixelated;flex:none}
@@ -141,7 +150,8 @@
 
   <div class="layout">
     <div class="left">
-      <section class="card preview" data-view="char">
+      <section class="card preview loading" data-view="char">
+        <div class="loader" role="status"><span class="spin"></span>กำลังโหลดตัวละครและเสื้อ…</div>
         <div class="seg viewSeg" id="viewSeg" role="tablist" aria-label="มุมมองพรีวิว">
           <button data-view="char" aria-pressed="true">ตัวละคร</button><button data-view="item" aria-pressed="false">ไอเท็มเสื้อ</button>
         </div>
@@ -193,11 +203,13 @@
       </div>
       <div class="sec">
         <h3><span class="n">6</span>โลโก้บริษัท 40×40 px</h3>
-        <label class="drop" id="drop">
+        <div class="drop" id="drop">
           <canvas id="zoom" class="checker" width="120" height="120"></canvas>
-          <div class="meta" id="logoMeta"><b>คลิกหรือลากไฟล์โลโก้มาวาง</b>PNG พื้นใส แนะนำขนาด 40×40 px</div>
-          <input type="file" id="file" accept="image/*" hidden>
-        </label>
+          <div class="meta"><div id="logoMeta"><b>คลิกหรือลากไฟล์โลโก้มาวาง</b>PNG พื้นใส แนะนำขนาด 40×40 px</div>
+            <span class="btn sm pickBtn">เลือกรูปโลโก้</span></div>
+          <!-- the input itself covers the box: phones only open the picker on a real tap on it -->
+          <input type="file" id="file" accept="image/*" aria-label="เลือกรูปโลโก้">
+        </div>
         <div class="row"><span>การจัดวาง</span>
           <div class="seg" id="fitSeg">
             <button data-fit="contain">พอดี</button><button data-fit="cover">เต็มกรอบ</button><button data-fit="stretch">ยืด</button>
@@ -254,12 +266,6 @@ function lum(h){const[r,g,b]=hexToRgb(h);return(.299*r+.587*g+.114*b)/255}
 function colorName(hex){const p=PALETTE.find(p=>p.hex.toLowerCase()===hex.toLowerCase());return p?p.name:'กำหนดเอง '+hex.toUpperCase()}
 
 // ---------- shirt (local coords 240 x 200) ----------
-function mirror(d, W){return d.replace(/(-?\d+\.?\d*) (-?\d+\.?\d*)/g,(_,x,y)=>`${+(W-x).toFixed(2)} ${y}`)}
-function jag(start, pts, sweep){
-  let d='', prev=start;
-  for(const p of pts){ d+=` Q${((prev[0]+p[0])/2+sweep).toFixed(1)} ${((prev[1]+p[1])/2).toFixed(1)} ${p[0]} ${p[1]}`; prev=p; }
-  return d;
-}
 // The shirt is built from the in-game reference art (shirt-data.js): each part is a luminance
 // map that gets tinted with the chosen color, so the original soft shading is kept.
 const SH = {};
@@ -396,94 +402,6 @@ function shirtSVG(s, side, uid){
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 
-// ---------- chibi character (local coords 320 x 560) ----------
-const SKIN='#FFE4D2', SKIN_SH='#F3C6AC', SKIN_LINE='#E2A889', HAIR='#5C3537', HAIR_D='#3C2022', HAIR_L='#8A5A57';
-function characterSVG(s, side, uid){
-  const front = side==='front';
-  let o = `<defs>
-    <linearGradient id="${uid}hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${HAIR_L}"/><stop offset=".45" stop-color="${HAIR}"/><stop offset="1" stop-color="${HAIR_D}"/></linearGradient>
-    <linearGradient id="${uid}ear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2a2c"/><stop offset="1" stop-color="#9c6b66"/></linearGradient>
-    <radialGradient id="${uid}iris" cx=".5" cy=".7" r=".75"><stop offset="0" stop-color="#eef59a"/><stop offset=".35" stop-color="#f6a3c6"/><stop offset=".7" stop-color="#d94594"/><stop offset="1" stop-color="#6e1650"/></radialGradient>
-    <radialGradient id="${uid}blush"><stop offset="0" stop-color="#f58c96" stop-opacity=".75"/><stop offset="1" stop-color="#f58c96" stop-opacity="0"/></radialGradient>
-  </defs>`;
-  o += `<ellipse cx="160" cy="532" rx="64" ry="13" fill="#4d4d4d" opacity=".85"/>`;
-  // legs & feet
-  o += `<g fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.6">
-    <path d="M140 446 H157 L156 516 Q160 528 150 530 H138 Q132 528 138 518 Z"/><path d="M180 446 H163 L164 516 Q160 528 170 530 H182 Q188 528 182 518 Z"/></g>`;
-  // shorts
-  o += `<g stroke="#8795A3" stroke-width="1.8" stroke-linejoin="round">
-    <path d="M125 396 H195 L200 460 Q181 465 162 460 L160 430 L158 460 Q139 465 120 460 Z" fill="#C6D1DC"/>
-    <path d="M120.3 450 Q139 455 158.2 450 L158 463 Q139 468 120 463Z M199.7 450 Q181 455 161.8 450 L162 463 Q181 468 200 463Z" fill="#E4EAF0"/>
-    ${front?`<path d="M128 420 Q137 424 146 420 M131 427 Q137 429 143 427 M174 420 Q183 424 192 420 M177 427 Q183 429 189 427" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M160 398 V428" stroke-width="1.2" opacity=".6"/>`
-           :`<path d="M134 410 h16 v14 q-8 3 -16 0z M170 410 h16 v14 q-8 3 -16 0z" fill="#B7C3CF" stroke-width="1.2"/><path d="M160 398 V428" stroke-width="1.2" opacity=".6"/>`}</g>`;
-  // arms (behind shirt)
-  const arms = `M124 326 Q104 352 90 414 M196 326 Q216 352 230 414`;
-  o += `<g fill="none" stroke-linecap="round"><path d="${arms}" stroke="${SKIN_LINE}" stroke-width="18"/><path d="${arms}" stroke="${SKIN}" stroke-width="15"/></g>`;
-  const hand = `M80 408 Q86 400 96 406 Q102 410 100 420 L104 428 Q104 432 99 430 L97 428 Q96 438 88 437 Q80 438 79 430 L76 428 Q72 424 77 420 Q76 414 80 408 Z`;
-  o += `<g fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.6" stroke-linejoin="round"><path d="${hand}"/><path d="${mirror(hand,320)}"/></g>`;
-  // neck
-  o += `<path d="M150 272 H170 V322 H150 Z" fill="${SKIN}"/><path d="M150 286 Q160 296 170 286 V298 Q160 306 150 298Z" fill="${SKIN_SH}"/>`;
-  // shirt
-  o += `<g transform="translate(85.6 298) scale(0.62)">${shirtSVG(s, side, uid)}</g>`;
-  // head (scaled slightly and lowered so the chin sits near the collar)
-  o += `<g transform="translate(9.6 22) scale(0.94)">`;
-  const ear = `M80 140 C66 108 56 72 52 30 C88 44 120 66 142 90 Z`;
-  const earIn = `M86 124 C76 100 70 78 66 52 C90 64 110 80 124 94 Z`;
-  const fluff = `M80 118 Q88 112 92 104 M84 128 Q94 120 100 112 M76 104 Q82 100 86 92`;
-  o += `<g stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"><path d="${ear}" fill="${front?HAIR_D:HAIR}"/><path d="${mirror(ear,320)}" fill="${front?HAIR_D:HAIR}"/></g>`;
-  if(front){
-    o += `<path d="${earIn}" fill="url(#${uid}ear)"/><path d="${mirror(earIn,320)}" fill="url(#${uid}ear)"/>`;
-    o += `<path d="${fluff} ${mirror(fluff,320)}" fill="none" stroke="#e8c8c0" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`;
-  }
-  if(front){
-    // back hair
-    o += `<path d="M60 200 C40 120 90 52 160 52 C230 52 280 120 260 200 Q276 240 286 262 Q262 262 250 246 Q258 284 248 308 Q236 290 226 278 Q218 298 202 306 Q200 290 194 278 L126 278 Q120 290 118 306 Q102 298 94 278 Q84 290 72 308 Q62 284 70 246 Q58 262 34 262 Q44 240 60 200 Z" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6"/>`;
-    // face
-    const face = `M84 194 C84 146 118 124 160 124 C202 124 236 146 236 194 C236 236 206 278 160 282 C114 278 84 236 84 194 Z`;
-    o += `<path d="${face}" fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.4"/>`;
-    // bangs
-    const bangsPts = [[238,150],[222,190],[206,134],[192,176],[176,118],[162,204],[146,124],[130,180],[118,136],[102,194],[88,150],[68,214]];
-    const bangs = `M68 214 C54 120 100 64 160 62 C222 64 266 120 252 214` + jag([252,214], bangsPts, 5) + ' Z';
-    o += `<clipPath id="${uid}fc"><path d="${face}"/></clipPath>`;
-    o += `<path d="${bangs}" transform="translate(2 8)" fill="${SKIN_SH}" clip-path="url(#${uid}fc)" opacity=".8"/>`;
-    // eyes
-    const eye = (cx, flip) => {
-      const g = `transform="translate(${cx} 228) scale(${flip?-1:1} 1)"`;
-      return `<g ${g}>
-        <path d="M-22 -6 C-19 -24 19 -26 23 -6 C25 12 14 26 0 26 C-14 26 -24 12 -22 -6 Z" fill="#fff"/>
-        <ellipse cx="0" cy="3" rx="17" ry="22" fill="url(#${uid}iris)" stroke="#5a1240" stroke-width="1"/>
-        <ellipse cx="0" cy="-6" rx="13" ry="8" fill="#5a1240" opacity=".35"/>
-        <path d="M0 -9 L7 1 L0 11 L-7 1 Z" fill="#ffd9ec"/><path d="M0 -4 L3.4 1 L0 6 L-3.4 1 Z" fill="#fff"/>
-        <circle cx="-8" cy="-9" r="4.6" fill="#fff"/><circle cx="8" cy="15" r="2.4" fill="#fff" opacity=".9"/>
-        <path d="M-27 -2 C-22 -27 20 -31 28 -11 L35 -16 L28 -3 C20 -21 -16 -22 -23 1 Z" fill="#3a1d20"/>
-        <path d="M-14 26.5 Q0 30 14 26.5" fill="none" stroke="#b77068" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M-20 -36 Q-4 -42 14 -38" fill="none" stroke="#5a3434" stroke-width="2.6" stroke-linecap="round"/>
-      </g>`;
-    };
-    o += eye(122, true) + eye(198, false);
-    o += `<ellipse cx="102" cy="254" rx="16" ry="9" fill="url(#${uid}blush)"/><ellipse cx="218" cy="254" rx="16" ry="9" fill="url(#${uid}blush)"/>`;
-    o += `<path d="M159 244 Q161 247 163 245" fill="none" stroke="${SKIN_LINE}" stroke-width="1.6" stroke-linecap="round"/>`;
-    o += `<g transform="translate(160 256)"><path d="M-15 0 Q0 3 15 0 Q12 20 0 21 Q-12 20 -15 0 Z" fill="#9b2a3e" stroke="#6e1a2a" stroke-width="1.2" stroke-linejoin="round"/>
-          <path d="M-9 14 Q0 8 9 14 Q6 20.5 0 20.5 Q-6 20.5 -9 14 Z" fill="#ff8fa0"/>
-          <path d="M-12.5 0.6 L-9.8 6.5 L-7 1.2 Z M12.5 0.6 L9.8 6.5 L7 1.2 Z" fill="#fff"/></g>`;
-    o += `<path d="${bangs}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
-    const lock = `M70 168 C62 210 62 252 52 300 Q68 282 78 256 Q82 276 92 292 C92 262 92 222 88 178 Z`;
-    o += `<path d="${lock}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/><path d="${mirror(lock,320)}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
-    o += `<path d="M98 104 C118 84 150 78 176 82 M200 92 C222 102 238 124 242 146 M110 120 C120 108 134 100 148 98" fill="none" stroke="#a87470" stroke-width="5" stroke-linecap="round" opacity=".55"/>`;
-    o += `<path d="M178 122 Q184 140 190 172 M146 126 Q152 160 160 200 M120 138 Q116 160 104 190 M226 150 Q226 170 222 188" fill="none" stroke="${HAIR_D}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
-    o += `<path d="M156 64 C148 38 172 26 184 42 C174 38 164 46 164 64 Z" fill="${HAIR}" stroke="${HAIR_D}" stroke-width="1.4"/>`;
-  } else {
-    const R = [[290,268],[264,252],[266,306],[242,282],[232,324],[210,296],[186,330],[160,304]];
-    const L = R.slice(0,-1).reverse().map(([x,y])=>[320-x,y]);
-    const back = `M44 200 C36 110 90 50 160 50 C230 50 284 110 276 200` + jag([276,200], [...R, ...L, [44,200]], 0) + ' Z';
-    o += `<path d="${back}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
-    o += `<path d="M160 70 C130 110 116 170 120 240 M160 70 C190 110 204 170 200 240 M122 96 C90 140 82 200 88 270 M198 96 C230 140 238 200 232 270 M160 110 C152 180 154 240 162 296" fill="none" stroke="#a87470" stroke-width="4.5" stroke-linecap="round" opacity=".45"/>`;
-    o += `<path d="M138 120 C128 170 128 230 138 300 M182 120 C192 170 192 230 182 300 M100 150 C90 200 92 250 100 300 M220 150 C230 200 228 250 220 300" fill="none" stroke="${HAIR_D}" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>`;
-    o += `<path d="M152 54 C144 30 168 20 180 36 C170 32 160 40 160 54 Z" fill="${HAIR}" stroke="${HAIR_D}" stroke-width="1.4"/>`;
-  }
-  return o + `</g>`;
-}
-
 // ---------- avatar images (front / back) ----------
 // Each avatar is preprocessed once: the torso is located from its dark tank-top pixels,
 // those pixels are repainted with skin so the preview shirt fully replaces them, and for
@@ -619,7 +537,7 @@ async function loadAvatars(){
 }
 function avatarPanel(s, side, x, y){
   const av = AV[side];
-  if(!av) return `<svg x="${x}" y="${y}" width="290" height="356" viewBox="0 0 320 560" preserveAspectRatio="xMidYMax meet">${characterSVG(s, side, 'c'+side)}</svg>`;
+  if(!av) return '';   // still loading: the loader covers the stage
   // the front pose is slightly turned: centre the collar under the neck rather than on the torso
   const nudgeX = side==='front' ? 2.5 : 0, nudgeY = side==='front' ? -3 : 0;
   const sc = av.w/120*AV.adj.s/100, tx = av.cx + nudgeX + AV.adj.x - 120*sc, ty = av.top + nudgeY + AV.adj.y - 20*sc;
@@ -694,13 +612,16 @@ function processLogo(){
   }
 }
 function loadFile(f){
-  if(!f || !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
+  if(!f) return;
+  // some phones report an empty type, so only reject files that clearly are not images
+  if(f.type && !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
   const url = URL.createObjectURL(f), img = new Image();
   img.onload = () => {
+    URL.revokeObjectURL(url);
     Object.assign(S,{src:img, srcName:f.name, srcW:img.naturalWidth, srcH:img.naturalHeight, isDefault:false, scale:100, ox:0, oy:0});
     syncLogoInputs(); processLogo(); render();
   };
-  img.onerror = () => toast('เปิดไฟล์นี้ไม่ได้');
+  img.onerror = () => { URL.revokeObjectURL(url); toast('เปิดไฟล์นี้ไม่ได้ — ลองใช้ไฟล์ PNG หรือ JPG'); };
   img.src = url;
 }
 async function defaultLogo(){
@@ -812,7 +733,6 @@ $('#rank').addEventListener('click',e=>{const b=e.target.closest('button');if(b)
 $('#year').addEventListener('input',e=>{S.year=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=S.year;render()});
 $('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
 const drop=$('#drop');
-drop.addEventListener('click',e=>{if(e.target.id!=='file')$('#file').click(); e.preventDefault()});
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
@@ -831,8 +751,11 @@ $('#btnRandom').addEventListener('click',()=>{
 });
 render();
 defaultLogo();
-loadAvatars();
-loadShirtLayers();
+// keep the preview behind a loader until the real character and shirt layers are both ready
+$('#btnExport').disabled = true;
+Promise.allSettled([loadAvatars(), loadShirtLayers()]).then(()=>{
+  $('.preview').classList.remove('loading'); $('#btnExport').disabled = false;
+});
 document.fonts.ready.then(render);
 </script>
 </body>
