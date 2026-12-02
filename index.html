@@ -199,6 +199,7 @@
       <div class="sec">
         <h3><span class="n">3</span>สีรอง (ขอบเสื้อ)<span class="val" id="vTrim"></span></h3>
         <div class="swatches" data-key="trim"></div>
+        <p class="hint">เลขอันดับและปีด้านหลังใช้สีรองนี้ด้วย</p>
       </div>
       <div class="sec">
         <h3><span class="n">4</span>แบบของตกแต่ง<span class="val" id="vDeco"></span></h3>
@@ -211,7 +212,6 @@
       <div class="sec" id="secDecoColor">
         <h3><span class="n">5</span>สีของตกแต่ง<span class="val" id="vDecoColor"></span></h3>
         <div class="swatches" data-key="decoColor"></div>
-        <p class="hint">เลขอันดับด้านหลังใช้สีของตกแต่ง และขอบด้วยสีรอง (ตามภาพตัวอย่าง)</p>
       </div>
       <div class="sec">
         <h3><span class="n">6</span>โลโก้บริษัท 40×40 px</h3>
@@ -412,12 +412,13 @@ function shirtSVG(s, side, uid){
     const href = s.pixel ? s.logoURL : (s.logoHiURL || s.logoURL);
     if(href) o += `<image href="${href}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
   } else {
-    const nc = s.deco==='none' ? s.trim : s.decoColor;
-    let outer = s.deco==='none' ? mix(s.trim,'#1a1020',.35) : s.trim;
+    // the number and year follow the trim colour (สีรอง), outlined in a deeper shade of it
+    const nc = s.trim;
+    let outer = mix(s.trim,'#1a1020',.35);
     // keep the number readable whatever the colours: a light fill gets a dark inner ring (and
     // a dark year pill), and the outer ring is pushed away from the inner ring when they blend
     const DARK = '#2a1630', lightFill = lum(nc) > .7;
-    const ring = lightFill ? mix(nc, DARK, .8) : '#fff';
+    const ring = lightFill ? mix(nc, DARK, .68) : '#fff';
     const cdist = (a,b) => { const p=hexToRgb(a), q=hexToRgb(b); return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]); };
     if(cdist(outer, ring) < 90) outer = lum(ring) > .5 ? mix(outer, DARK, .6) : mix(outer, '#fff', .65);
     const pill = lightFill ? ring : '#fff';
