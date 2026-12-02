@@ -141,6 +141,10 @@
   .summary{background:#f7faff;border:2px solid #d8e5fb;border-radius:14px;padding:10px 12px;font-size:13.5px;margin:0;white-space:pre-wrap;font-family:inherit}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#3b2a4a;color:#fff;border-radius:999px;padding:8px 18px;opacity:0;transition:.25s;pointer-events:none;font-size:14px}
   .toast.show{opacity:1;transform:translateX(-50%)}
+  .undo{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:14px;
+    background:#3b2a4a;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
+  .undo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .undo button{border:0;border-radius:999px;background:var(--pink);color:#fff;font-weight:700;padding:6px 14px;cursor:pointer;flex:none}
 </style>
 </head>
 <body>
@@ -257,6 +261,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="undo" id="undoBar" role="status" hidden><span id="undoMsg"></span><button id="undoBtn" type="button">เลิกทำ</button></div>
 <!-- default avatars as base64 (window.CHAR_FRONT / window.CHAR_BACK); char-back.js is optional -->
 <script src="char-front.js"></script>
 <script src="char-back.js"></script>
@@ -790,10 +795,28 @@ async function loadFile(f){
   renderLibrary();
 }
 async function removeLogo(id, quiet){
-  const i = LIB.items.findIndex(x => x.id === id); if(i < 0) return;
-  const [it] = LIB.items.splice(i,1); URL.revokeObjectURL(it.url);
+  const i = LIB.items.findIndex(x => x.id === id); if(i < 0) return null;
+  const [it] = LIB.items.splice(i,1), wasActive = LIB.active === id; URL.revokeObjectURL(it.url);
   try{ await idbDo('readwrite', st => st.delete(id)); }catch(e){}
-  if(LIB.active === id && !quiet) await defaultLogo(); else renderLibrary();
+  if(wasActive && !quiet) await defaultLogo(); else renderLibrary();
+  return {it, index:i, wasActive};
+}
+// delete right away and offer undo: confirm() popups are silently blocked in some in-app/mobile browsers
+let undoTimer, undoItem = null;
+async function deleteWithUndo(id){
+  const r = await removeLogo(id); if(!r) return;
+  undoItem = r;
+  $('#undoMsg').textContent = `ลบ "${r.it.name}" แล้ว`;
+  $('#undoBar').hidden = false;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { $('#undoBar').hidden = true; undoItem = null; }, 6000);
+}
+async function undoDelete(){
+  const r = undoItem; if(!r) return;
+  undoItem = null; clearTimeout(undoTimer); $('#undoBar').hidden = true;
+  r.it.url = URL.createObjectURL(r.it.blob);
+  LIB.items.splice(Math.min(r.index, LIB.items.length), 0, r.it);
+  try{ await idbDo('readwrite', st => st.put(record(r.it))); }catch(e){}
+  if(r.wasActive) await openLogo(r.it); else renderLibrary();
 }
 function renderLibrary(){
   const box = $('#logoLib');
@@ -944,13 +967,14 @@ $('#btnDl40').addEventListener('click',()=>download(S.logoURL,'logo-40x40.png'))
 $('#btnResetLogo').addEventListener('click',defaultLogo);
 $('#logoLib').addEventListener('click', e => {
   const del = e.target.closest('[data-del]');
-  if(del){ e.stopPropagation(); if(confirm('ลบโลโก้นี้ออกจากที่เก็บไว้?')) removeLogo(del.dataset.del); return; }
+  if(del){ e.stopPropagation(); deleteWithUndo(del.dataset.del); return; }
   const lg = e.target.closest('.lg'); if(!lg) return;
   const it = LIB.items.find(i => i.id === lg.dataset.id);
   if(it){ if(it.id !== LIB.active) openLogo(it); } else if(LIB.active) defaultLogo();
 });
 $('#logoLib').addEventListener('keydown', e => { if((e.key==='Enter'||e.key===' ') && e.target.classList.contains('lg')){ e.preventDefault(); e.target.click(); } });
 $('#btnExport').addEventListener('click',exportPNG);
+$('#undoBtn').addEventListener('click', undoDelete);
 $('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $('.preview').dataset.view=b.dataset.view;
   document.querySelectorAll('#viewSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));});
