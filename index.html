@@ -17,6 +17,7 @@
   html,body{margin:0}
   body{background:var(--bg);color:var(--ink);font-family:'Mali',system-ui,sans-serif;font-size:15px;line-height:1.5}
   button,input,select{font:inherit;color:inherit}
+  [hidden]{display:none!important}
   .wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
   header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
   .brand{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:34px;line-height:1;color:#ff4fa3;
@@ -615,7 +616,8 @@ function processLogo(){
   } else {
     const ok = S.origW===40 && S.origH===40;
     meta.innerHTML = `<b class="fname">${esc(S.srcName)}</b>ขนาดเดิม ${S.origW}×${S.origH} px<br>`+
-      (ok ? `<span class="badge ok">✓ ขนาดถูกต้อง 40×40</span>` : `<span class="badge warn">ย่อ/จัดให้เป็น 40×40 อัตโนมัติ</span>`);
+      (ok ? `<span class="badge ok">✓ ขนาดถูกต้อง 40×40</span>` : `<span class="badge warn">ย่อ/จัดให้เป็น 40×40 อัตโนมัติ</span>`) +
+      (!BG.on && BG.w && (S.srcW < BG.w || S.srcH < BG.h) ? ` <span class="badge ok">ตัดขอบว่างให้แล้ว</span>` : '');
   }
 }
 // ---------- logo background removal ----------
@@ -664,8 +666,8 @@ function trimmed(imgData){
 }
 function applyBackground(){
   if(!BG.work) return;
-  const exact40 = S.origW===40 && S.origH===40 && !BG.on;
-  const src = exact40 ? S.orig : trimmed(BG.on && BG.color ? cutBackground() : BG.work);
+  // always crop empty margins, even on exact 40x40 files: padded logos otherwise come out tiny
+  const src = trimmed(BG.on && BG.color ? cutBackground() : BG.work);
   Object.assign(S, {src, srcW: src.naturalWidth||src.width, srcH: src.naturalHeight||src.height});
   $('#bgOn').checked = BG.on; $('#bgTolRow').hidden = !BG.on;
   $('#bgSwatch').style.background = BG.color ? `rgb(${BG.color.join(',')})` : 'transparent';
