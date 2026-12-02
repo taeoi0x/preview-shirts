@@ -104,6 +104,7 @@
   .drop{position:relative;border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
   .drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
   .drop .pickBtn{display:inline-block;margin-top:8px;pointer-events:none}
+  .bgSw{display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid rgba(0,0,0,.25);vertical-align:-3px;margin-left:4px}
   .drop.over{border-color:var(--pink);background:#fff0f7}
   .checker{background-color:#fff;background-image:linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%),linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%);background-size:16px 16px;background-position:0 0,8px 8px}
   #zoom{width:120px;height:120px;border-radius:10px;border:2px solid #fff;box-shadow:0 0 0 2px #c9d9f6;image-rendering:pixelated;flex:none}
@@ -150,10 +151,10 @@
 
   <div class="layout">
     <div class="left">
-      <section class="card preview loading" data-view="char">
+      <section class="card preview loading" data-view="item">
         <div class="loader" role="status"><span class="spin"></span>กำลังโหลดตัวละครและเสื้อ…</div>
         <div class="seg viewSeg" id="viewSeg" role="tablist" aria-label="มุมมองพรีวิว">
-          <button data-view="char" aria-pressed="true">ตัวละคร</button><button data-view="item" aria-pressed="false">ไอเท็มเสื้อ</button>
+          <button data-view="item" aria-pressed="true">ไอเท็มเสื้อ</button><button data-view="char" aria-pressed="false">ตัวละคร</button>
         </div>
         <div class="viewChar">
           <div class="stage" id="stage"></div>
@@ -218,7 +219,13 @@
         <div class="row"><span>ขนาด</span><input type="range" id="scale" min="30" max="200" value="100"><output id="oScale">100%</output></div>
         <div class="row"><span>เลื่อนซ้าย-ขวา</span><input type="range" id="ox" min="-20" max="20" value="0"><output id="oOx">0</output></div>
         <div class="row"><span>เลื่อนขึ้น-ลง</span><input type="range" id="oy" min="-20" max="20" value="0"><output id="oOy">0</output></div>
-        <label class="check"><input type="checkbox" id="pixel" checked>แสดงแบบพิกเซลจริง 40×40 บนเสื้อ</label>
+        <div id="bgSection" hidden>
+          <label class="check"><input type="checkbox" id="bgOn">ลบพื้นหลังรูป <span class="bgSw" id="bgSwatch" title="สีพื้นที่ลบ"></span></label>
+          <div class="row" id="bgTolRow" hidden><span>ความแรงการลบ</span><input type="range" id="bgTol" min="5" max="120" value="40"><output id="oBgTol">40</output></div>
+          <p class="hint">สำหรับรูปที่ไม่ได้ทำพื้นใส ระบบลบสีพื้นรอบรูปให้ ถ้าลบไม่หมดให้เพิ่มความแรง ถ้ากินเข้าไปในโลโก้ให้ลดลง</p>
+        </div>
+        <label class="check"><input type="checkbox" id="pixel">ดูแบบพิกเซลจริงในเกม (40×40)</label>
+        <p class="hint">ในเกมโลโก้มีแค่ 40×40 พิกเซล รายละเอียดเล็ก ๆ จะหายหรือแตกได้ — ใช้ลายเรียบ ตัวใหญ่ สีตัดกัน จะชัดที่สุด</p>
         <div class="toolbar" style="margin-top:10px">
           <button class="btn" id="btnDl40">ดาวน์โหลดโลโก้ 40×40</button>
           <button class="btn ghost" id="btnResetLogo">ใช้โลโก้ตัวอย่าง</button>
@@ -253,7 +260,7 @@ const PRESETS = {
   A:{type:'tee', main:P('ม่วง'), trim:P('เหลือง'), deco:'bow', decoColor:P('ชมพู')},
   B:{type:'tank', main:P('ดำ'), trim:P('ชมพู'), deco:'cross', decoColor:P('ม่วง')}
 };
-const S = Object.assign({rank:'10', year:'2026', fit:'contain', scale:100, ox:0, oy:0, pixel:true,
+const S = Object.assign({rank:'10', year:'2026', fit:'contain', scale:100, ox:0, oy:0, pixel:false,
   logoURL:'', src:null, srcName:'', srcW:0, srcH:0, isDefault:true}, PRESETS.A);
 
 const $ = s => document.querySelector(s);
@@ -601,15 +608,68 @@ function processLogo(){
     drawHQ(ctx, S.src, w, h, exact?Math.round(dx):dx, exact?Math.round(dy):dy, dw, dh);
   }
   S.logoURL = c40.toDataURL('image/png');
-  const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=false; z.clearRect(0,0,120,120); z.drawImage(c40,0,0,120,120);
+  const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=!S.pixel; z.imageSmoothingQuality='high'; z.clearRect(0,0,120,120); z.drawImage(c40,0,0,120,120);
   const meta = $('#logoMeta');
   if(S.isDefault){
     meta.innerHTML = `<b>คลิกหรือลากไฟล์โลโก้มาวาง</b>ตอนนี้ใช้โลโก้ตัวอย่างอยู่<br>PNG พื้นใส แนะนำขนาด 40×40 px`;
   } else {
-    const ok = S.srcW===40 && S.srcH===40;
-    meta.innerHTML = `<b class="fname">${esc(S.srcName)}</b>ขนาดเดิม ${S.srcW}×${S.srcH} px<br>`+
+    const ok = S.origW===40 && S.origH===40;
+    meta.innerHTML = `<b class="fname">${esc(S.srcName)}</b>ขนาดเดิม ${S.origW}×${S.origH} px<br>`+
       (ok ? `<span class="badge ok">✓ ขนาดถูกต้อง 40×40</span>` : `<span class="badge warn">ย่อ/จัดให้เป็น 40×40 อัตโนมัติ</span>`);
   }
+}
+// ---------- logo background removal ----------
+// For logos that were not saved with a transparent background: take the colour that fills the
+// image border, flood-fill it away from the edges, soften the cut edge, and trim empty margins.
+const BG = {work:null, w:0, h:0, color:null, hasAlpha:false, uniform:0, on:false, tol:40};
+function prepWork(img){
+  const W0 = img.naturalWidth||img.width, H0 = img.naturalHeight||img.height, k = Math.min(1, 800/Math.max(W0,H0));
+  const w = Math.max(1,Math.round(W0*k)), h = Math.max(1,Math.round(H0*k));
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const x = c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(img,0,0,w,h);
+  const d = x.getImageData(0,0,w,h);
+  let clear=0; for(let i=3;i<d.data.length;i+=4) if(d.data[i]<250) clear++;
+  // background colour = median of the opaque border pixels
+  const border=[]; const push=(px,py)=>{const i=(py*w+px)*4; if(d.data[i+3]>200) border.push([d.data[i],d.data[i+1],d.data[i+2]]);};
+  for(let px=0;px<w;px++){push(px,0);push(px,h-1);} for(let py=1;py<h-1;py++){push(0,py);push(w-1,py);}
+  const med = ch => { const a=border.map(b=>b[ch]).sort((p,q)=>p-q); return a[a.length>>1]||0; };
+  const color = border.length ? [med(0),med(1),med(2)] : null;
+  const near = color ? border.filter(b=>Math.hypot(b[0]-color[0],b[1]-color[1],b[2]-color[2])<40).length/border.length : 0;
+  Object.assign(BG,{work:d, w, h, color, hasAlpha: clear > w*h*.01, uniform: near});
+}
+function cutBackground(){
+  const {w,h,color} = BG, src = BG.work.data, out = new ImageData(new Uint8ClampedArray(src), w, h), o = out.data;
+  const T = BG.tol, dist = i => Math.hypot(src[i]-color[0], src[i+1]-color[1], src[i+2]-color[2]);
+  const gone = new Uint8Array(w*h), st = [];
+  for(let x=0;x<w;x++){ st.push(x, (h-1)*w+x); } for(let y=0;y<h;y++){ st.push(y*w, y*w+w-1); }
+  while(st.length){ const p = st.pop(); if(gone[p]) continue; const i=p*4;
+    if(src[i+3]>20 && dist(i) > T) continue;
+    gone[p]=1; o[i+3]=0; const x=p%w, y=p/w|0;
+    if(x>0) st.push(p-1); if(x<w-1) st.push(p+1); if(y>0) st.push(p-w); if(y<h-1) st.push(p+w); }
+  // soft edge: pixels touching the removed area fade by how close they are to the background,
+  // and the background tint is taken back out of their colour
+  for(let p=0;p<w*h;p++){ if(gone[p]) continue; const x=p%w, y=p/w|0;
+    if(!((x>0&&gone[p-1])||(x<w-1&&gone[p+1])||(y>0&&gone[p-w])||(y<h-1&&gone[p+w]))) continue;
+    const i=p*4, a = Math.min(1, Math.max(0, (dist(i)-T)/(T*.8+10)));
+    if(a<1){ for(let c=0;c<3;c++) o[i+c] = a>0.05 ? Math.min(255,Math.max(0,(src[i+c]-color[c]*(1-a))/a)) : src[i+c]; o[i+3]=src[i+3]*a; } }
+  return out;
+}
+// returns a canvas cropped to the visible content (logos often come with wide empty margins)
+function trimmed(imgData){
+  const {width:w,height:h,data:d} = imgData; let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]>12){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  const c = document.createElement('canvas');
+  if(x1<0){ c.width=w; c.height=h; c.getContext('2d').putImageData(imgData,0,0); return c; }
+  c.width=x1-x0+1; c.height=y1-y0+1; c.getContext('2d').putImageData(imgData,-x0,-y0); return c;
+}
+function applyBackground(){
+  if(!BG.work) return;
+  const exact40 = S.origW===40 && S.origH===40 && !BG.on;
+  const src = exact40 ? S.orig : trimmed(BG.on && BG.color ? cutBackground() : BG.work);
+  Object.assign(S, {src, srcW: src.naturalWidth||src.width, srcH: src.naturalHeight||src.height});
+  $('#bgOn').checked = BG.on; $('#bgTolRow').hidden = !BG.on;
+  $('#bgSwatch').style.background = BG.color ? `rgb(${BG.color.join(',')})` : 'transparent';
+  processLogo(); render();
 }
 function loadFile(f){
   if(!f) return;
@@ -618,8 +678,13 @@ function loadFile(f){
   const url = URL.createObjectURL(f), img = new Image();
   img.onload = () => {
     URL.revokeObjectURL(url);
-    Object.assign(S,{src:img, srcName:f.name, srcW:img.naturalWidth, srcH:img.naturalHeight, isDefault:false, scale:100, ox:0, oy:0});
-    syncLogoInputs(); processLogo(); render();
+    Object.assign(S,{orig:img, origW:img.naturalWidth, origH:img.naturalHeight, srcName:f.name, isDefault:false, scale:100, ox:0, oy:0});
+    prepWork(img);
+    // no transparency and a plain-coloured border: almost surely a background to remove
+    BG.on = !BG.hasAlpha && BG.uniform >= .6;
+    $('#bgSection').hidden = false;
+    syncLogoInputs(); applyBackground();
+    if(BG.on) toast('ลบพื้นหลังให้อัตโนมัติแล้ว — ปิดได้ที่ "ลบพื้นหลังรูป"');
   };
   img.onerror = () => { URL.revokeObjectURL(url); toast('เปิดไฟล์นี้ไม่ได้ — ลองใช้ไฟล์ PNG หรือ JPG'); };
   img.src = url;
@@ -637,6 +702,7 @@ async function defaultLogo(){
   x.font = `800 22px ${NUM_FONT}`; x.strokeStyle='#fff'; x.lineWidth=6; x.strokeText('PLANET',100,150);
   x.fillStyle='#2f74e0'; x.fillText('PLANET',100,150);
   Object.assign(S,{src:c, srcW:200, srcH:200, srcName:'', isDefault:true, scale:100, ox:0, oy:0, fit:'contain'});
+  BG.work = null; $('#bgSection').hidden = true;
   syncLogoInputs(); processLogo(); render();
 }
 function syncLogoInputs(){
@@ -728,7 +794,10 @@ $('#fitSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(
 for(const [id,key,out,suf] of [['scale','scale','oScale','%'],['ox','ox','oOx',''],['oy','oy','oOy','']]){
   $('#'+id).addEventListener('input',e=>{S[key]=+e.target.value;$('#'+out).textContent=S[key]+suf;processLogo();render()});
 }
-$('#pixel').addEventListener('change',e=>{S.pixel=e.target.checked;render()});
+$('#pixel').addEventListener('change',e=>{S.pixel=e.target.checked;processLogo();render()});
+$('#bgOn').addEventListener('change',e=>{BG.on=e.target.checked;applyBackground()});
+let bgTimer; $('#bgTol').addEventListener('input',e=>{BG.tol=+e.target.value;$('#oBgTol').textContent=BG.tol;
+  clearTimeout(bgTimer); bgTimer=setTimeout(applyBackground,60);});
 $('#rank').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.rank=b.dataset.rank;render()}});
 $('#year').addEventListener('input',e=>{S.year=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=S.year;render()});
 $('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
