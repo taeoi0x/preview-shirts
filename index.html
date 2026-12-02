@@ -94,7 +94,9 @@
   .disabled{opacity:.35;pointer-events:none;filter:grayscale(.6)}
   .hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
 
-  .drop{border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
+  .drop{position:relative;border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
+  .drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+  .drop .pickBtn{display:inline-block;margin-top:8px;pointer-events:none}
   .drop.over{border-color:var(--pink);background:#fff0f7}
   .checker{background-color:#fff;background-image:linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%),linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%);background-size:16px 16px;background-position:0 0,8px 8px}
   #zoom{width:120px;height:120px;border-radius:10px;border:2px solid #fff;box-shadow:0 0 0 2px #c9d9f6;image-rendering:pixelated;flex:none}
@@ -128,7 +130,6 @@
     <div class="brand">Chibi<small>PLANET</small></div>
     <div>
       <h1>พรีวิวเสื้อทีม ศึกชิงจ้าวบริษัท ครั้งที่ 6</h1>
-      <p>เลือกแบบเสื้อ · สีหลัก · สีรอง · ของตกแต่ง · ใส่โลโก้ 40×40 px · ด้านหลังเป็นเลขอันดับและปี</p>
     </div>
   </header>
 
@@ -194,11 +195,13 @@
       </div>
       <div class="sec">
         <h3><span class="n">6</span>โลโก้บริษัท 40×40 px</h3>
-        <label class="drop" id="drop">
+        <div class="drop" id="drop">
           <canvas id="zoom" class="checker" width="120" height="120"></canvas>
-          <div class="meta" id="logoMeta"><b>คลิกหรือลากไฟล์โลโก้มาวาง</b>PNG พื้นใส แนะนำขนาด 40×40 px</div>
-          <input type="file" id="file" accept="image/*" hidden>
-        </label>
+          <div class="meta"><div id="logoMeta"><b>คลิกหรือลากไฟล์โลโก้มาวาง</b>PNG พื้นใส แนะนำขนาด 40×40 px</div>
+            <span class="btn sm pickBtn">📁 เลือกรูปโลโก้</span></div>
+          <!-- the input itself covers the box: phones only open the picker on a real tap on it -->
+          <input type="file" id="file" accept="image/*" aria-label="เลือกรูปโลโก้">
+        </div>
         <div class="row"><span>การจัดวาง</span>
           <div class="seg" id="fitSeg">
             <button data-fit="contain">พอดี</button><button data-fit="cover">เต็มกรอบ</button><button data-fit="stretch">ยืด</button>
@@ -695,13 +698,16 @@ function processLogo(){
   }
 }
 function loadFile(f){
-  if(!f || !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
+  if(!f) return;
+  // some phones report an empty type, so only reject files that clearly are not images
+  if(f.type && !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
   const url = URL.createObjectURL(f), img = new Image();
   img.onload = () => {
+    URL.revokeObjectURL(url);
     Object.assign(S,{src:img, srcName:f.name, srcW:img.naturalWidth, srcH:img.naturalHeight, isDefault:false, scale:100, ox:0, oy:0});
     syncLogoInputs(); processLogo(); render();
   };
-  img.onerror = () => toast('เปิดไฟล์นี้ไม่ได้');
+  img.onerror = () => { URL.revokeObjectURL(url); toast('เปิดไฟล์นี้ไม่ได้ — ลองใช้ไฟล์ PNG หรือ JPG'); };
   img.src = url;
 }
 async function defaultLogo(){
@@ -813,7 +819,6 @@ $('#rank').addEventListener('click',e=>{const b=e.target.closest('button');if(b)
 $('#year').addEventListener('input',e=>{S.year=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=S.year;render()});
 $('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
 const drop=$('#drop');
-drop.addEventListener('click',e=>{if(e.target.id!=='file')$('#file').click(); e.preventDefault()});
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
