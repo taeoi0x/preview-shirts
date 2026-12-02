@@ -810,15 +810,28 @@ async function exportPNG(){
   const btn=$('#btnExport'); btn.disabled=true;
   try{
     const css = await embeddedFontCSS();
-    const svg = $('#stageSvg').cloneNode(true);
-    svg.setAttribute('width',1400); svg.setAttribute('height',1200);
+    // export whatever the open tab shows: the flat shirt items, or the characters
+    const items = $('.preview').dataset.view === 'item';
+    let svg, W, H;
+    if(items){
+      W = 1920; H = 900;
+      const card = (x, side) => `<rect x="${x}" y="20" width="440" height="410" rx="26" fill="#fff" stroke="#f0dbe8" stroke-width="3"/>
+        <svg x="${x+20}" y="45" width="400" height="360" viewBox="4 6 232 198">${shirtSVG(S, side, 'x'+side)}</svg>`;
+      svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450">
+        <defs><linearGradient id="xbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdf1f6"/><stop offset="1" stop-color="#fbe3ee"/></linearGradient></defs>
+        <rect width="960" height="450" fill="url(#xbg)"/>${card(26,'front')}${card(494,'back')}</svg>`, 'image/svg+xml').documentElement;
+    } else {
+      W = 1800; H = 1140;   // the stage is 600 x 380
+      svg = $('#stageSvg').cloneNode(true);
+    }
+    svg.setAttribute('width',W); svg.setAttribute('height',H);
     if(css){const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=css;svg.insertBefore(st,svg.firstChild)}
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
     const img = new Image();
     await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
-    const c=document.createElement('canvas'); c.width=1400; c.height=1200; c.getContext('2d').drawImage(img,0,0);
+    const c=document.createElement('canvas'); c.width=W; c.height=H; c.getContext('2d').drawImage(img,0,0,W,H);
     URL.revokeObjectURL(url);
-    download(c.toDataURL('image/png'), `chibi-shirt-${S.type}-rank${S.rank}.png`);
+    download(c.toDataURL('image/png'), `chibi-shirt-${items?'items':'character'}-${S.type}-rank${S.rank}.png`);
   }catch(e){ toast('ส่งออกภาพไม่สำเร็จ'); }
   btn.disabled=false;
 }
