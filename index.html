@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chibi Shirt Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Mali:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fdf1f6; --card:#ffffff; --ink:#3b2a4a; --muted:#8a7a96; --line:#f0dbe8;
+    --pink:#f05aa6; --pink-d:#c8327f; --blue:#3f78d8; --blue-d:#2a55a8; --purple:#8a2bd8;
+    --ok:#1f9d55; --warn:#d9822b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:'Mali',system-ui,sans-serif;font-size:15px;line-height:1.5}
+  button,input,select{font:inherit;color:inherit}
+  .wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .brand{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:34px;line-height:1;color:#ff4fa3;
+    -webkit-text-stroke:2px #fff; paint-order:stroke; text-shadow:0 3px 0 #6c2fa0, 0 0 0 #fff}
+  .brand small{display:block;font-size:13px;color:var(--blue);-webkit-text-stroke:0;text-shadow:none;letter-spacing:.3em;text-align:center}
+  header h1{margin:0;font-size:20px;font-weight:700}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
+  .card{background:var(--card);border-radius:22px;box-shadow:0 6px 24px rgba(150,60,120,.10);border:2px solid var(--line)}
+  .left{position:sticky;top:12px;display:grid;gap:14px}
+  .preview{padding:14px}
+  .preview .viewSeg{max-width:320px;margin:0 auto 10px}
+  .preview[data-view="char"] .viewItem,.preview[data-view="item"] .viewChar{display:none}
+  .preview .flats{margin-top:0}
+  /* keep the whole left column (preview + actions) within one screen */
+  .stage,.labels{max-width:min(100%,calc((100vh - 250px) * 600 / 380));margin-left:auto;margin-right:auto}
+  .flats{max-width:min(100%,calc((100vh - 250px) * 2.1));margin-left:auto;margin-right:auto}
+  .actions{padding:12px 14px;display:grid;gap:10px}
+  .presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;font-size:14px;font-weight:700;color:var(--blue)}
+  .presets .presetHint{font-weight:500;font-size:13px;color:var(--muted)}
+  .presets span{margin-right:2px}
+  .mainActs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn.sm{padding:5px 12px;font-size:13px}
+  /* phones & tablets: the preview stays pinned on top while the options scroll under it */
+  @media (max-width:960px){
+    .layout{grid-template-columns:1fr;gap:14px}
+    .left{display:contents}
+    .preview{position:sticky;top:0;z-index:30;order:0;padding:8px 10px 10px;border-radius:0 0 20px 20px;border-top:0;margin:0 -16px;box-shadow:0 8px 20px rgba(150,60,120,.18)}
+    .panel{order:1}.actions{order:2}
+    .preview .viewSeg{margin-bottom:8px}
+    .stage,.labels{max-width:min(100%,calc(36vh * 600 / 380))}
+    .labels{margin-top:4px;font-size:13px}
+    .flats{max-width:min(100%,calc(30vh * 2.1))}
+    .flat{padding:4px}.flat span{font-size:11px}
+  }
+  @media (max-width:520px){
+    header{gap:10px;margin-bottom:10px}
+    .brand{font-size:26px}.brand small{font-size:10px}
+    header h1{font-size:16px}
+    header p{display:none}
+    .mainActs{grid-template-columns:1fr}
+  }
+  .stage{border-radius:16px;overflow:hidden;position:relative}
+  .stage svg{display:block;width:100%;height:auto}
+  .labels{display:grid;grid-template-columns:1fr 1fr;margin-top:8px;text-align:center;font-weight:700;color:var(--purple)}
+  .flats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .flat{background:linear-gradient(#fff,#fbeef5);border:2px solid var(--line);border-radius:16px;padding:8px;text-align:center}
+  .flat svg{width:100%;height:auto;display:block}
+  .flat span{font-size:13px;color:var(--muted)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .btn{border:0;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer;background:var(--blue);color:#fff;box-shadow:0 3px 0 var(--blue-d)}
+  .btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--blue-d)}
+  .btn.pink{background:var(--pink);box-shadow:0 3px 0 var(--pink-d)}
+  .btn.ghost{background:#fff;color:var(--blue);border:2px solid #cfe0fb;box-shadow:none}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .panel{padding:6px 18px 18px}
+  .sec{padding:14px 0;border-bottom:2px dashed var(--line)}
+  .sec:last-child{border-bottom:0}
+  .sec h3{margin:0 0 10px;font-size:16px;color:var(--blue);display:flex;align-items:center;gap:8px}
+  .sec h3 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px}
+  .sec h3 .val{margin-left:auto;font-size:13px;color:var(--muted);font-weight:600}
+  .pills{display:flex;gap:8px;flex-wrap:wrap}
+  .pill{display:flex;align-items:center;gap:8px;border:2px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px 6px 8px;cursor:pointer;font-weight:700}
+  .pill svg,.pill .ico{width:28px;height:28px;flex:none;display:grid;place-items:center;font-size:20px}
+  .pill[aria-pressed="true"]{border-color:var(--pink);background:#fff0f7;box-shadow:0 0 0 3px rgba(240,90,166,.18)}
+  .swatches{max-width:440px;display:grid;grid-template-columns:repeat(11,1fr);gap:6px}
+  @media (max-width:420px){.swatches{grid-template-columns:repeat(6,1fr);max-width:300px}}
+  .sw{aspect-ratio:1;border-radius:50%;border:2px solid rgba(0,0,0,.12);cursor:pointer;padding:0;position:relative;display:block}
+  .sw[aria-pressed="true"]{outline:3px solid var(--pink);outline-offset:2px}
+  .sw[aria-pressed="true"]::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--ck,#fff);text-shadow:0 0 2px rgba(0,0,0,.25)}
+  .sw.custom{background:conic-gradient(#f44,#fd4,#4f6,#4df,#46f,#d4f,#f44)}
+  .sw.custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+  .sw.custom .dot{position:absolute;inset:22%;border-radius:50%;border:2px solid #fff;background:var(--c,transparent);pointer-events:none}
+  .disabled{opacity:.35;pointer-events:none;filter:grayscale(.6)}
+  .hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+
+  .drop{border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
+  .drop.over{border-color:var(--pink);background:#fff0f7}
+  .checker{background-color:#fff;background-image:linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%),linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+  #zoom{width:120px;height:120px;border-radius:10px;border:2px solid #fff;box-shadow:0 0 0 2px #c9d9f6;image-rendering:pixelated;flex:none}
+  .drop .meta{font-size:13px;min-width:0}
+  .drop .meta b{display:block;font-size:14px;color:var(--blue)}
+  .drop .meta .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .badge{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-top:4px}
+  .badge.ok{background:#e3f7ea;color:var(--ok)} .badge.warn{background:#fff1e0;color:var(--warn)}
+  .row{display:grid;grid-template-columns:104px 1fr 42px;align-items:center;gap:8px;margin-top:8px;font-size:13.5px}
+  .row output{text-align:right;color:var(--muted)}
+  input[type=range]{width:100%;accent-color:var(--pink)}
+  .seg{grid-column:2 / 4;display:flex;white-space:nowrap;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+  .seg button{flex:1;border:0;background:#fff;padding:6px 8px;cursor:pointer;font-size:13px;font-weight:600}
+  .seg button[aria-pressed="true"]{background:var(--pink);color:#fff}
+  .check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;cursor:pointer}
+  .check input{accent-color:var(--pink);width:18px;height:18px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  .field select,.field input{width:100%;border:2px solid var(--line);border-radius:12px;padding:7px 10px;background:#fff}
+  .ranks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .ranks button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:4px 0;cursor:pointer;font-family:'Baloo 2',sans-serif;font-weight:800;font-size:18px;color:var(--purple)}
+  .ranks button[aria-pressed="true"]{background:var(--pink);border-color:var(--pink);color:#fff}
+  .summary{background:#f7faff;border:2px solid #d8e5fb;border-radius:14px;padding:10px 12px;font-size:13.5px;margin:0;white-space:pre-wrap;font-family:inherit}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#3b2a4a;color:#fff;border-radius:999px;padding:8px 18px;opacity:0;transition:.25s;pointer-events:none;font-size:14px}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Chibi<small>PLANET</small></div>
+    <div>
+      <h1>พรีวิวเสื้อทีม ศึกชิงจ้าวบริษัท ครั้งที่ 6</h1>
+    </div>
+  </header>
+
+  <div class="card presets">
+    <span>เริ่มจาก</span>
+    <button class="btn ghost sm" data-preset="A">ตัวอย่าง A</button>
+    <button class="btn ghost sm" data-preset="B">ตัวอย่าง B</button>
+    <button class="btn pink sm" id="btnRandom">🎲 สุ่มแบบเสื้อ</button>
+    <span class="presetHint">แล้วปรับต่อเองได้ด้านล่าง</span>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+      <section class="card preview" data-view="char">
+        <div class="seg viewSeg" id="viewSeg" role="tablist" aria-label="มุมมองพรีวิว">
+          <button data-view="char" aria-pressed="true">ตัวละคร</button><button data-view="item" aria-pressed="false">ไอเท็มเสื้อ</button>
+        </div>
+        <div class="viewChar">
+          <div class="stage" id="stage"></div>
+          <div class="labels"><div>ด้านหน้า</div><div>ด้านหลัง</div></div>
+        </div>
+        <div class="flats viewItem">
+          <div class="flat"><div id="flatFront"></div><span>ไอเท็มเสื้อ · ด้านหน้า</span></div>
+          <div class="flat"><div id="flatBack"></div><span>ไอเท็มเสื้อ · ด้านหลัง</span></div>
+        </div>
+      </section>
+      <section class="card actions">
+        <div class="mainActs">
+          <button class="btn pink" id="btnExport">ดาวน์โหลดภาพพรีวิว</button>
+          <button class="btn" id="btnCopy">คัดลอกสรุปแบบเสื้อ</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card panel">
+      <div class="sec">
+        <h3><span class="n">1</span>แบบเสื้อ<span class="val" id="vType"></span></h3>
+        <div class="pills" id="typePills">
+          <button class="pill" data-type="tee"><svg viewBox="0 0 32 32"><path d="M10 5l-8 6 4 6 3-2v13h14V15l3 2 4-6-8-6c-1 3-3.5 4-6 4s-5-1-6-4z" fill="#2f2a30"/></svg>แขนสั้น</button>
+          <button class="pill" data-type="tank"><svg viewBox="0 0 32 32"><path d="M9 4h4c.5 3 1.5 4.5 3 4.5S18.5 7 19 4h4c0 4 1 7 3 9v15H6V13c2-2 3-5 3-9z" fill="#2f2a30"/></svg>แขนกุด</button>
+        </div>
+      </div>
+      <div class="sec">
+        <h3><span class="n">2</span>สีหลัก<span class="val" id="vMain"></span></h3>
+        <div class="swatches" data-key="main"></div>
+      </div>
+      <div class="sec">
+        <h3><span class="n">3</span>สีรอง (ขอบเสื้อ)<span class="val" id="vTrim"></span></h3>
+        <div class="swatches" data-key="trim"></div>
+      </div>
+      <div class="sec">
+        <h3><span class="n">4</span>แบบของตกแต่ง<span class="val" id="vDeco"></span></h3>
+        <div class="pills" id="decoPills">
+          <button class="pill" data-deco="bow"><span class="ico">🎀</span>โบว์</button>
+          <button class="pill" data-deco="cross"><svg viewBox="0 0 32 32"><path d="M8 8l16 16M8 24L24 8" stroke="#2a7fd8" stroke-width="6" stroke-linecap="round"/><path d="M8 8l16 16M8 24L24 8" stroke="#7cc6ff" stroke-width="2.5" stroke-linecap="round"/></svg>กากบาท</button>
+          <button class="pill" data-deco="none"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="#e5213a" stroke-width="4"/><path d="M8.5 23.5l15-15" stroke="#e5213a" stroke-width="4"/></svg>ไม่รับ</button>
+        </div>
+      </div>
+      <div class="sec" id="secDecoColor">
+        <h3><span class="n">5</span>สีของตกแต่ง<span class="val" id="vDecoColor"></span></h3>
+        <div class="swatches" data-key="decoColor"></div>
+        <p class="hint">เลขอันดับด้านหลังใช้สีของตกแต่ง และขอบด้วยสีรอง (ตามภาพตัวอย่าง)</p>
+      </div>
+      <div class="sec">
+        <h3><span class="n">6</span>โลโก้บริษัท 40×40 px</h3>
+        <label class="drop" id="drop">
+          <canvas id="zoom" class="checker" width="120" height="120"></canvas>
+          <div class="meta" id="logoMeta"><b>คลิกหรือลากไฟล์โลโก้มาวาง</b>PNG พื้นใส แนะนำขนาด 40×40 px</div>
+          <input type="file" id="file" accept="image/*" hidden>
+        </label>
+        <div class="row"><span>การจัดวาง</span>
+          <div class="seg" id="fitSeg">
+            <button data-fit="contain">พอดี</button><button data-fit="cover">เต็มกรอบ</button><button data-fit="stretch">ยืด</button>
+          </div>
+        </div>
+        <div class="row"><span>ขนาด</span><input type="range" id="scale" min="30" max="200" value="100"><output id="oScale">100%</output></div>
+        <div class="row"><span>เลื่อนซ้าย-ขวา</span><input type="range" id="ox" min="-20" max="20" value="0"><output id="oOx">0</output></div>
+        <div class="row"><span>เลื่อนขึ้น-ลง</span><input type="range" id="oy" min="-20" max="20" value="0"><output id="oOy">0</output></div>
+        <label class="check"><input type="checkbox" id="pixel" checked>แสดงแบบพิกเซลจริง 40×40 บนเสื้อ</label>
+        <div class="toolbar" style="margin-top:10px">
+          <button class="btn" id="btnDl40">ดาวน์โหลดโลโก้ 40×40</button>
+          <button class="btn ghost" id="btnResetLogo">ใช้โลโก้ตัวอย่าง</button>
+        </div>
+      </div>
+      <div class="sec">
+        <h3><span class="n">7</span>ด้านหลังเสื้อ</h3>
+        <div class="field"><label>อันดับที่ได้ (เลขด้านหลัง)</label><div class="ranks" id="rank"></div></div>
+        <div class="field" style="margin-top:10px;max-width:160px"><label for="year">ปีที่แข่งขัน</label><input id="year" inputmode="numeric" maxlength="4" value="2026"></div>
+      </div>
+      <div class="sec">
+        <h3>สรุปแบบเสื้อ</h3>
+        <pre class="summary" id="summary"></pre>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<!-- default avatars as base64 (window.CHAR_FRONT / window.CHAR_BACK); char-back.js is optional -->
+<script src="char-front.js"></script>
+<script src="char-back.js"></script>
+<script src="shirt-data.js"></script>
+
+<script>
+const PALETTE = [
+  {name:'ขาว',hex:'#FFFFFF'},{name:'ดำ',hex:'#2F2A30'},{name:'ม่วง',hex:'#B07CFF'},{name:'น้ำเงิน',hex:'#223F9A'},
+  {name:'ฟ้า',hex:'#79D7F7'},{name:'เขียว',hex:'#66EFA0'},{name:'เหลือง',hex:'#FDED46'},{name:'ส้ม',hex:'#FD9535'},
+  {name:'แดง',hex:'#E62736'},{name:'ชมพู',hex:'#F9618C'}
+];
+const P = n => PALETTE.find(p => p.name === n).hex;
+const PRESETS = {
+  A:{type:'tee', main:P('ม่วง'), trim:P('เหลือง'), deco:'bow', decoColor:P('ชมพู')},
+  B:{type:'tank', main:P('ดำ'), trim:P('ชมพู'), deco:'cross', decoColor:P('ม่วง')}
+};
+const S = Object.assign({rank:'10', year:'2026', fit:'contain', scale:100, ox:0, oy:0, pixel:true,
+  logoURL:'', src:null, srcName:'', srcW:0, srcH:0, isDefault:true}, PRESETS.A);
+
+const $ = s => document.querySelector(s);
+const NUM_FONT = "'Baloo 2','Arial Rounded MT Bold',Arial,sans-serif";
+
+// ---------- color helpers ----------
+function hexToRgb(h){h=h.replace('#','');if(h.length===3)h=[...h].map(c=>c+c).join('');const n=parseInt(h,16);return[n>>16&255,n>>8&255,n&255]}
+function mix(a,b,t){const A=hexToRgb(a),B=hexToRgb(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function lum(h){const[r,g,b]=hexToRgb(h);return(.299*r+.587*g+.114*b)/255}
+function colorName(hex){const p=PALETTE.find(p=>p.hex.toLowerCase()===hex.toLowerCase());return p?p.name:'กำหนดเอง '+hex.toUpperCase()}
+
+// ---------- shirt (local coords 240 x 200) ----------
+function mirror(d, W){return d.replace(/(-?\d+\.?\d*) (-?\d+\.?\d*)/g,(_,x,y)=>`${+(W-x).toFixed(2)} ${y}`)}
+function jag(start, pts, sweep){
+  let d='', prev=start;
+  for(const p of pts){ d+=` Q${((prev[0]+p[0])/2+sweep).toFixed(1)} ${((prev[1]+p[1])/2).toFixed(1)} ${p[0]} ${p[1]}`; prev=p; }
+  return d;
+}
+// The shirt is built from the in-game reference art (shirt-data.js): each part is a luminance
+// map that gets tinted with the chosen color, so the original soft shading is kept.
+const SH = {};
+const shirtCache = new Map();
+const SHIRT_PAD = 4;   // room around the sprite for the outline
+async function loadShirtLayers(){
+  if(!window.SHIRT_DATA) return;
+  const get = async url => { const i = await loadImg(url); const c = document.createElement('canvas'); c.width=i.width; c.height=i.height;
+    const x = c.getContext('2d'); x.drawImage(i,0,0); return x.getImageData(0,0,i.width,i.height); };
+  for(const t of ['tee','tank']){
+    const m = SHIRT_DATA[t];
+    SH[t] = {m, body: await get(m.body.img), trim: await get(m.trim.img), deco: await get(m.deco.img)};
+  }
+  render();
+}
+function tint(src, hex, lref, std){
+  const [R,G,B] = hexToRgb(hex), out = new ImageData(src.width, src.height), s = src.data, o = out.data;
+  const k = 0.055/Math.max(std,7);  // the black tank has very faint shading; do not over-amplify its noise
+  for(let i=0;i<s.length;i+=4){
+    if(!s[i+3]) continue;
+    const dl = Math.max(-0.62, Math.min(0.38, (s[i]-lref)*k));
+    if(dl<0){ o[i]=R*(1+dl); o[i+1]=G*(1+dl); o[i+2]=B*(1+dl); }
+    else { o[i]=R+(255-R)*dl; o[i+1]=G+(255-G)*dl; o[i+2]=B+(255-B)*dl; }
+    o[i+3]=s[i+3];
+  }
+  const c = document.createElement('canvas'); c.width=src.width; c.height=src.height; c.getContext('2d').putImageData(out,0,0);
+  return c;
+}
+// Bow and crosses are simple shapes, so they are drawn as smooth vectors (cutting them out of
+// the reference left jagged edges); placement follows the side seams of the reference art.
+function drawDeco(ctx, m, kind, color){
+  const T = m.torso, H = T.bot - T.top, sc = (T.r - T.l)/138;
+  const row = y => Math.max(0, Math.min(m.h-1, Math.round(y)));
+  const light = mix(color,'#ffffff',.38), dark = mix(color,'#2a1630',.32), line = mix(color,'#2a1630',.45);
+  const shaded = (path, x0, y0, x1, y1) => {
+    const g = ctx.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,light); g.addColorStop(.45,color); g.addColorStop(1,dark);
+    ctx.fillStyle = g; ctx.fill(path); ctx.strokeStyle = line; ctx.lineWidth = 1.4; ctx.stroke(path);
+  };
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if(kind==='bow'){
+    // in-game look: a stitched seam line ending in a small bow whose loops are hollow rings
+    // drooping to the sides, a diamond knot, and two long rounded tails of different length
+    const seam = y => m.edgeL[row(y)] + 15*sc;
+    const yk = T.top + H*.88;   // knot on the top edge of the hem band
+    // exactly three stitches running up from the knot
+    const dash = 8*sc, gap = 5.5*sc;
+    ctx.lineWidth = 3*sc; ctx.strokeStyle = mix(color,'#ffffff',.08); ctx.beginPath();
+    for(let i=0;i<3;i++){ const y1 = yk - 7*sc - i*(dash+gap), y0 = y1 - dash; ctx.moveTo(seam(y0), y0); ctx.lineTo(seam(y1), y1); }
+    ctx.stroke();
+    ctx.translate(seam(yk), yk); ctx.scale(sc, sc);
+    const soft = mix(color,'#2a1630',.22);
+    const part = (d, holes, x0,y0,x1,y1) => {
+      const p = new Path2D(d);
+      for(const [cx,cy,rx,ry,r] of holes||[]){ const h = new Path2D(); h.ellipse(cx,cy,rx,ry,r,0,Math.PI*2); p.addPath(h); }
+      const g = ctx.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,light); g.addColorStop(.5,color); g.addColorStop(1,dark);
+      ctx.fillStyle = g; ctx.fill(p,'evenodd'); ctx.strokeStyle = soft; ctx.lineWidth = .9; ctx.stroke(p);
+    };
+    // tails (behind the loops)
+    part('M-1.5 2 C-4 10 -8 19 -11.5 28 C-12.5 31.5 -9 33.5 -6.5 31 C-3.5 23 -.5 13 1.5 3 Z', null, 0,0,0,33);
+    part('M.5 2 C1.5 15 2.5 30 3.5 45 C3.8 49 8.6 49 9.2 45 C8.6 30 6 15 2.8 2 Z', null, 0,0,0,49);
+    // hollow loops
+    part('M0 -1 C-7 -6 -18 0 -23 13 C-24.5 19 -17.5 22 -11 19 C-5 16 -1.5 8 0 -1 Z', [[-12,10.8,5.4,3.6,-.75]], 0,-4,0,21);
+    part('M0 -1 C7 -5 16.5 -.5 20 10 C21 15.5 15 18 9.5 15 C4.5 12.5 1.5 6.5 0 -1 Z', [[10.4,8.4,4.8,3.2,.6]], 0,-4,0,18);
+    // soft highlights on the upper edge of each loop
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-4,-2.5); ctx.quadraticCurveTo(-13,-2,-18,7); ctx.moveTo(4,-2); ctx.quadraticCurveTo(12,-1.5,15.5,5); ctx.stroke();
+    // diamond knot
+    part('M0 -4.5 L4 .5 L0 5.5 L-4 .5 Z', null, 0,-4.5,0,5.5);
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.beginPath(); ctx.moveTo(0,-2.6); ctx.lineTo(1.7,0); ctx.lineTo(0,1.6); ctx.lineTo(-1.7,0); ctx.closePath(); ctx.fill();
+  } else {
+    const yc = T.top + H*.79;
+    for(const [x, flip] of [[m.edgeL[row(yc)] + 5*sc, 1], [m.edgeR[row(yc)] - 5*sc, -1]]){
+      ctx.save(); ctx.translate(x, yc); ctx.scale(sc*flip, sc);
+      for(const rot of [Math.PI/4, -Math.PI/4]){
+        ctx.save(); ctx.rotate(rot);
+        const bar = new Path2D(); bar.roundRect(-14,-4,28,8,4); shaded(bar,0,-4,0,4);
+        ctx.restore();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-8,-6.5); ctx.lineTo(-3,-1.5); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+function composeShirt(s, side){
+  const key = [s.type,side,s.main,s.trim,s.deco,s.decoColor].join('|');
+  if(shirtCache.has(key)) return shirtCache.get(key);
+  const L = SH[s.type], m = L.m;
+  const c = document.createElement('canvas'); c.width=m.w; c.height=m.h; const ctx = c.getContext('2d');
+  ctx.drawImage(tint(L.body, s.main, m.body.lref, m.body.std),0,0);
+  ctx.drawImage(tint(L.trim, s.trim, m.trim.lref, m.trim.std),0,0);
+  if(s.deco!=='none') drawDeco(ctx, m, s.deco, s.decoColor);
+  // crisp edge: a thin, slightly deeper shade of each part's own color traced around it
+  const P = SHIRT_PAD, out = document.createElement('canvas'); out.width=m.w+2*P; out.height=m.h+2*P;
+  const o = out.getContext('2d');
+  if(side==='back'){ o.translate(out.width,0); o.scale(-1,1); }
+  o.filter = 'brightness(0.78) saturate(1.25)';
+  for(let a=0;a<12;a++) o.drawImage(c, P+Math.cos(a*Math.PI/6)*1.5, P+Math.sin(a*Math.PI/6)*1.5);
+  o.filter = 'none';
+  o.drawImage(c, P, P);
+  // harden the feathered alpha so the silhouette reads sharp when scaled down onto the avatar
+  o.setTransform(1,0,0,1,0,0);
+  const id = o.getImageData(0,0,out.width,out.height), px = id.data;
+  for(let i=3;i<px.length;i+=4){ const a=px[i]; px[i] = a<48 ? 0 : a>176 ? 255 : (a-48)*2; }
+  o.putImageData(id,0,0);
+  const url = out.toDataURL('image/png');
+  if(shirtCache.size > 60) shirtCache.clear();
+  shirtCache.set(key, url);
+  return url;
+}
+// returns the shirt in local coords (torso spans x 60..180, collar top at y 20)
+function shirtSVG(s, side, uid){
+  const L = SH[s.type]; if(!L) return '';
+  const m = L.m, k = 120/(m.torso.r - m.torso.l), front = side==='front';
+  const left = front ? m.torso.l : m.w-1-m.torso.r;
+  const tx = 60 - left*k, ty = 20 - m.torso.top*k;
+  const P = SHIRT_PAD;
+  let o = `<image href="${composeShirt(s, side)}" x="${(tx-P*k).toFixed(2)}" y="${(ty-P*k).toFixed(2)}" width="${((m.w+2*P)*k).toFixed(2)}" height="${((m.h+2*P)*k).toFixed(2)}"/>`;
+  if(front){
+    const size = m.logo.size*k, cx = tx + m.logo.cx*k, cy = ty + m.logo.cy*k;
+    if(s.logoURL) o += `<image href="${s.logoURL}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
+  } else {
+    const nc = s.deco==='none' ? s.trim : s.decoColor;
+    const outer = s.deco==='none' ? mix(s.trim,'#1a1020',.35) : s.trim;
+    const base = ty + m.logo.cy*k + 22;
+    const num = (stroke,w) => `<text x="120" y="${base.toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="58" fill="${nc}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke">${esc(s.rank)}</text>`;
+    o += num(mix(outer,'#2a1630',.25),15) + num(outer,12) + num('#fff',6);
+    o += `<rect x="91" y="${(base+7).toFixed(1)}" width="58" height="23" rx="11.5" fill="#fff" stroke="${outer}" stroke-width="2.6"/>`;
+    o += `<text x="120" y="${(base+24.5).toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="17" fill="${nc}">${esc(s.year)}</text>`;
+  }
+  return o;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+// ---------- chibi character (local coords 320 x 560) ----------
+const SKIN='#FFE4D2', SKIN_SH='#F3C6AC', SKIN_LINE='#E2A889', HAIR='#5C3537', HAIR_D='#3C2022', HAIR_L='#8A5A57';
+function characterSVG(s, side, uid){
+  const front = side==='front';
+  let o = `<defs>
+    <linearGradient id="${uid}hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${HAIR_L}"/><stop offset=".45" stop-color="${HAIR}"/><stop offset="1" stop-color="${HAIR_D}"/></linearGradient>
+    <linearGradient id="${uid}ear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2a2c"/><stop offset="1" stop-color="#9c6b66"/></linearGradient>
+    <radialGradient id="${uid}iris" cx=".5" cy=".7" r=".75"><stop offset="0" stop-color="#eef59a"/><stop offset=".35" stop-color="#f6a3c6"/><stop offset=".7" stop-color="#d94594"/><stop offset="1" stop-color="#6e1650"/></radialGradient>
+    <radialGradient id="${uid}blush"><stop offset="0" stop-color="#f58c96" stop-opacity=".75"/><stop offset="1" stop-color="#f58c96" stop-opacity="0"/></radialGradient>
+  </defs>`;
+  o += `<ellipse cx="160" cy="532" rx="64" ry="13" fill="#4d4d4d" opacity=".85"/>`;
+  // legs & feet
+  o += `<g fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.6">
+    <path d="M140 446 H157 L156 516 Q160 528 150 530 H138 Q132 528 138 518 Z"/><path d="M180 446 H163 L164 516 Q160 528 170 530 H182 Q188 528 182 518 Z"/></g>`;
+  // shorts
+  o += `<g stroke="#8795A3" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M125 396 H195 L200 460 Q181 465 162 460 L160 430 L158 460 Q139 465 120 460 Z" fill="#C6D1DC"/>
+    <path d="M120.3 450 Q139 455 158.2 450 L158 463 Q139 468 120 463Z M199.7 450 Q181 455 161.8 450 L162 463 Q181 468 200 463Z" fill="#E4EAF0"/>
+    ${front?`<path d="M128 420 Q137 424 146 420 M131 427 Q137 429 143 427 M174 420 Q183 424 192 420 M177 427 Q183 429 189 427" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M160 398 V428" stroke-width="1.2" opacity=".6"/>`
+           :`<path d="M134 410 h16 v14 q-8 3 -16 0z M170 410 h16 v14 q-8 3 -16 0z" fill="#B7C3CF" stroke-width="1.2"/><path d="M160 398 V428" stroke-width="1.2" opacity=".6"/>`}</g>`;
+  // arms (behind shirt)
+  const arms = `M124 326 Q104 352 90 414 M196 326 Q216 352 230 414`;
+  o += `<g fill="none" stroke-linecap="round"><path d="${arms}" stroke="${SKIN_LINE}" stroke-width="18"/><path d="${arms}" stroke="${SKIN}" stroke-width="15"/></g>`;
+  const hand = `M80 408 Q86 400 96 406 Q102 410 100 420 L104 428 Q104 432 99 430 L97 428 Q96 438 88 437 Q80 438 79 430 L76 428 Q72 424 77 420 Q76 414 80 408 Z`;
+  o += `<g fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.6" stroke-linejoin="round"><path d="${hand}"/><path d="${mirror(hand,320)}"/></g>`;
+  // neck
+  o += `<path d="M150 272 H170 V322 H150 Z" fill="${SKIN}"/><path d="M150 286 Q160 296 170 286 V298 Q160 306 150 298Z" fill="${SKIN_SH}"/>`;
+  // shirt
+  o += `<g transform="translate(85.6 298) scale(0.62)">${shirtSVG(s, side, uid)}</g>`;
+  // head (scaled slightly and lowered so the chin sits near the collar)
+  o += `<g transform="translate(9.6 22) scale(0.94)">`;
+  const ear = `M80 140 C66 108 56 72 52 30 C88 44 120 66 142 90 Z`;
+  const earIn = `M86 124 C76 100 70 78 66 52 C90 64 110 80 124 94 Z`;
+  const fluff = `M80 118 Q88 112 92 104 M84 128 Q94 120 100 112 M76 104 Q82 100 86 92`;
+  o += `<g stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"><path d="${ear}" fill="${front?HAIR_D:HAIR}"/><path d="${mirror(ear,320)}" fill="${front?HAIR_D:HAIR}"/></g>`;
+  if(front){
+    o += `<path d="${earIn}" fill="url(#${uid}ear)"/><path d="${mirror(earIn,320)}" fill="url(#${uid}ear)"/>`;
+    o += `<path d="${fluff} ${mirror(fluff,320)}" fill="none" stroke="#e8c8c0" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`;
+  }
+  if(front){
+    // back hair
+    o += `<path d="M60 200 C40 120 90 52 160 52 C230 52 280 120 260 200 Q276 240 286 262 Q262 262 250 246 Q258 284 248 308 Q236 290 226 278 Q218 298 202 306 Q200 290 194 278 L126 278 Q120 290 118 306 Q102 298 94 278 Q84 290 72 308 Q62 284 70 246 Q58 262 34 262 Q44 240 60 200 Z" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6"/>`;
+    // face
+    const face = `M84 194 C84 146 118 124 160 124 C202 124 236 146 236 194 C236 236 206 278 160 282 C114 278 84 236 84 194 Z`;
+    o += `<path d="${face}" fill="${SKIN}" stroke="${SKIN_LINE}" stroke-width="1.4"/>`;
+    // bangs
+    const bangsPts = [[238,150],[222,190],[206,134],[192,176],[176,118],[162,204],[146,124],[130,180],[118,136],[102,194],[88,150],[68,214]];
+    const bangs = `M68 214 C54 120 100 64 160 62 C222 64 266 120 252 214` + jag([252,214], bangsPts, 5) + ' Z';
+    o += `<clipPath id="${uid}fc"><path d="${face}"/></clipPath>`;
+    o += `<path d="${bangs}" transform="translate(2 8)" fill="${SKIN_SH}" clip-path="url(#${uid}fc)" opacity=".8"/>`;
+    // eyes
+    const eye = (cx, flip) => {
+      const g = `transform="translate(${cx} 228) scale(${flip?-1:1} 1)"`;
+      return `<g ${g}>
+        <path d="M-22 -6 C-19 -24 19 -26 23 -6 C25 12 14 26 0 26 C-14 26 -24 12 -22 -6 Z" fill="#fff"/>
+        <ellipse cx="0" cy="3" rx="17" ry="22" fill="url(#${uid}iris)" stroke="#5a1240" stroke-width="1"/>
+        <ellipse cx="0" cy="-6" rx="13" ry="8" fill="#5a1240" opacity=".35"/>
+        <path d="M0 -9 L7 1 L0 11 L-7 1 Z" fill="#ffd9ec"/><path d="M0 -4 L3.4 1 L0 6 L-3.4 1 Z" fill="#fff"/>
+        <circle cx="-8" cy="-9" r="4.6" fill="#fff"/><circle cx="8" cy="15" r="2.4" fill="#fff" opacity=".9"/>
+        <path d="M-27 -2 C-22 -27 20 -31 28 -11 L35 -16 L28 -3 C20 -21 -16 -22 -23 1 Z" fill="#3a1d20"/>
+        <path d="M-14 26.5 Q0 30 14 26.5" fill="none" stroke="#b77068" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M-20 -36 Q-4 -42 14 -38" fill="none" stroke="#5a3434" stroke-width="2.6" stroke-linecap="round"/>
+      </g>`;
+    };
+    o += eye(122, true) + eye(198, false);
+    o += `<ellipse cx="102" cy="254" rx="16" ry="9" fill="url(#${uid}blush)"/><ellipse cx="218" cy="254" rx="16" ry="9" fill="url(#${uid}blush)"/>`;
+    o += `<path d="M159 244 Q161 247 163 245" fill="none" stroke="${SKIN_LINE}" stroke-width="1.6" stroke-linecap="round"/>`;
+    o += `<g transform="translate(160 256)"><path d="M-15 0 Q0 3 15 0 Q12 20 0 21 Q-12 20 -15 0 Z" fill="#9b2a3e" stroke="#6e1a2a" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M-9 14 Q0 8 9 14 Q6 20.5 0 20.5 Q-6 20.5 -9 14 Z" fill="#ff8fa0"/>
+          <path d="M-12.5 0.6 L-9.8 6.5 L-7 1.2 Z M12.5 0.6 L9.8 6.5 L7 1.2 Z" fill="#fff"/></g>`;
+    o += `<path d="${bangs}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    const lock = `M70 168 C62 210 62 252 52 300 Q68 282 78 256 Q82 276 92 292 C92 262 92 222 88 178 Z`;
+    o += `<path d="${lock}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/><path d="${mirror(lock,320)}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    o += `<path d="M98 104 C118 84 150 78 176 82 M200 92 C222 102 238 124 242 146 M110 120 C120 108 134 100 148 98" fill="none" stroke="#a87470" stroke-width="5" stroke-linecap="round" opacity=".55"/>`;
+    o += `<path d="M178 122 Q184 140 190 172 M146 126 Q152 160 160 200 M120 138 Q116 160 104 190 M226 150 Q226 170 222 188" fill="none" stroke="${HAIR_D}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
+    o += `<path d="M156 64 C148 38 172 26 184 42 C174 38 164 46 164 64 Z" fill="${HAIR}" stroke="${HAIR_D}" stroke-width="1.4"/>`;
+  } else {
+    const R = [[290,268],[264,252],[266,306],[242,282],[232,324],[210,296],[186,330],[160,304]];
+    const L = R.slice(0,-1).reverse().map(([x,y])=>[320-x,y]);
+    const back = `M44 200 C36 110 90 50 160 50 C230 50 284 110 276 200` + jag([276,200], [...R, ...L, [44,200]], 0) + ' Z';
+    o += `<path d="${back}" fill="url(#${uid}hair)" stroke="${HAIR_D}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    o += `<path d="M160 70 C130 110 116 170 120 240 M160 70 C190 110 204 170 200 240 M122 96 C90 140 82 200 88 270 M198 96 C230 140 238 200 232 270 M160 110 C152 180 154 240 162 296" fill="none" stroke="#a87470" stroke-width="4.5" stroke-linecap="round" opacity=".45"/>`;
+    o += `<path d="M138 120 C128 170 128 230 138 300 M182 120 C192 170 192 230 182 300 M100 150 C90 200 92 250 100 300 M220 150 C230 200 228 250 220 300" fill="none" stroke="${HAIR_D}" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>`;
+    o += `<path d="M152 54 C144 30 168 20 180 36 C170 32 160 40 160 54 Z" fill="${HAIR}" stroke="${HAIR_D}" stroke-width="1.4"/>`;
+  }
+  return o + `</g>`;
+}
+
+// ---------- avatar images (front / back) ----------
+// Each avatar is preprocessed once: the torso is located from its dark tank-top pixels,
+// those pixels are repainted with skin so the preview shirt fully replaces them, and for
+// the back view the hair is cut out into its own layer so it can sit on top of the shirt.
+const AV = {front:null, back:null, adj:{x:0, y:0, s:100}};
+const lsSet = (k,v) => { try{ v==null ? localStorage.removeItem(k) : localStorage.setItem(k,v) }catch(e){} };
+function loadImg(url){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; }); }
+function median(a){ a=[...a].sort((x,y)=>x-y); return a.length ? a[a.length>>1] : 0; }
+async function prepAvatar(url, ref, withHair){
+  const img = await loadImg(url), W = img.naturalWidth, H = img.naturalHeight;
+  const c = document.createElement('canvas'); c.width=W; c.height=H;
+  const ctx = c.getContext('2d'); ctx.drawImage(img,0,0);
+  const id = ctx.getImageData(0,0,W,H), d = id.data, orig = new Uint8ClampedArray(d);
+  const sum = i => d[i]+d[i+1]+d[i+2];
+  const isDark = i => d[i+3]>150 && sum(i)<210;
+  let headTop = 0;
+  for(let y=0, found=false; y<H && !found; y++) for(let x=0;x<W;x++) if(d[(y*W+x)*4+3]>100){ headTop=y; found=true; break; }
+  let cal;
+  if(ref){
+    // back view: the game draws both views at the same scale, so align on the top of the head
+    // and take the centre from the dark tank/shorts showing below the hair
+    const top = ref.top + headTop - ref.headTop, w = ref.w, mids = [];
+    for(let y=Math.floor(top+w*.6); y<Math.min(H, top+w*1.6); y++){
+      let run=0, best=0, end=0;
+      for(let x=0;x<W;x++){ run = isDark((y*W+x)*4) ? run+1 : 0; if(run>best){best=run; end=x;} }
+      if(best >= w*.5) mids.push(end - best/2);
+    }
+    cal = {cx: mids.length ? median(mids) : ref.cx + (W-ref.W)/2, top, w};
+  }
+  else {
+    // the torso is the dark block at the bottom of the image: start from the longest dark run
+    // near the bottom and climb up while the run under the centre stays wide
+    const runAt = (y,x) => { if(x<0||x>=W||!isDark((y*W+x)*4)) return null; let l=x, r=x;
+      while(l>0 && isDark((y*W+l-1)*4)) l--; while(r<W-1 && isDark((y*W+r+1)*4)) r++; return [l,r]; };
+    let top = -1, cxw = -1;
+    const yS = Math.floor(H*.9);
+    { let run=0, best=0, end=0; for(let x=0;x<W;x++){ run = isDark((yS*W+x)*4) ? run+1 : 0; if(run>best){best=run; end=x;} }
+      if(best >= W*.06) cxw = end - best/2; }
+    if(cxw >= 0){
+      let miss = 0;
+      for(let y=yS; y>=0; y--){
+        const rr = runAt(y, Math.round(cxw));
+        if(rr && rr[1]-rr[0] >= W*.06){ top = y; cxw = (rr[0]+rr[1])/2; miss = 0; }
+        else if(++miss > 3) break;
+      }
+    }
+    if(top<0) cal = {cx:W/2, top:H*.7, w:W*.15};
+    else {
+      const mids=[], widths=[];
+      for(let y=top+6; y<Math.min(H,top+40); y++){
+        let best=[0,-1], l=-1;
+        for(let x=0;x<=W;x++){
+          const dk = x<W && isDark((y*W+x)*4);
+          if(dk && l<0) l=x;
+          if(!dk && l>=0){ if(x-1-l > best[1]-best[0]) best=[l,x-1]; l=-1; }
+        }
+        if(best[1]>best[0]){ mids.push((best[0]+best[1])/2); widths.push(best[1]-best[0]+1); }
+      }
+      // the climb stops below the narrow shoulder straps, so lift the top a little and widen slightly
+      const w = median(widths)*1.06;
+      cal = {cx:median(mids), top: top - w*.24, w};
+    }
+  }
+  const hemY = Math.min(H, cal.top + cal.w*1.3 - 2);
+  const x0 = Math.max(0, Math.floor(cal.cx - cal.w*.95)), x1 = Math.min(W, Math.ceil(cal.cx + cal.w*.95));
+  // skin tone: average of the bright pixels around the torso
+  let sk=[0,0,0], n=0;
+  for(let y=Math.max(0,cal.top-20); y<hemY; y++) for(let x=Math.max(0,x0-30); x<Math.min(W,x1+30); x++){
+    const i=(y*W+x)*4; if(d[i+3]>200 && Math.min(d[i],d[i+1],d[i+2])>232){ sk[0]+=d[i]; sk[1]+=d[i+1]; sk[2]+=d[i+2]; n++; }
+  }
+  sk = n ? sk.map(v=>Math.round(v/n)) : [255,247,242];
+  for(let y=Math.max(0,Math.floor(cal.top-cal.w*.2)); y<hemY; y++) for(let x=x0; x<x1; x++){
+    const i=(y*W+x)*4;
+    // the tank itself plus its neutral-gray antialiased rim (hair is warm, skin outlines are pinkish)
+    const neutral = Math.abs(d[i]-d[i+2])<14 && Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])<30;
+    if(d[i+3]>100 && (sum(i)<330 || (sum(i)<600 && neutral))){ d[i]=sk[0]; d[i+1]=sk[1]; d[i+2]=sk[2]; }
+  }
+  ctx.putImageData(id,0,0);
+  const out = {W, H, headTop, ...cal, base:c.toDataURL('image/png'), hair:null};
+  if(withHair){
+    // hair = non-dark pixels that are not skin; skin here is a neutral near-white,
+    // while hair (even its highlights) is a warmer, darker beige. Arms stay under the sleeves.
+    const m = new Uint8Array(W*H);
+    const os = i => orig[i]+orig[i+1]+orig[i+2];
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+      const i=(y*W+x)*4; if(orig[i+3]<40 || os(i)<300) continue;
+      const skin = Math.min(orig[i],orig[i+1],orig[i+2])>=220 && orig[i]-orig[i+2]<20;
+      if(!skin) m[y*W+x]=1;
+    }
+    // close small gaps (white highlight streaks inside the hair)
+    const morph = (src, grow) => { const r=2, o=new Uint8Array(W*H);
+      for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let v = grow?0:1;
+        for(let dy=-r;dy<=r && v===(grow?0:1);dy++) for(let dx=-r;dx<=r;dx++){
+          const yy=y+dy, xx=x+dx, s = (yy<0||yy>=H||xx<0||xx>=W) ? 0 : src[yy*W+xx];
+          if(grow && s){v=1;break} if(!grow && !s){v=0;break} }
+        o[y*W+x]=v; } return o; };
+    const mm = morph(morph(m,true),false);
+    // the dark line art of the hair strands must stay on top too: thin dark lines next to hair
+    // are outlines, while the wide dark area (the tank top) disappears under an opening
+    const dark = new Uint8Array(W*H);
+    for(let p=0;p<W*H;p++) dark[p] = orig[p*4+3]>=40 && os(p*4)<300;
+    const wide = morph(morph(dark,false),true), nearHair = morph(mm,true);
+    const hc = document.createElement('canvas'); hc.width=W; hc.height=H;
+    const hctx = hc.getContext('2d'), hd = hctx.createImageData(W,H);
+    // hair tips over the tank were painted blended into black; un-blend them there so they
+    // fade into whatever shirt color is underneath instead of leaving a dark smudge
+    const lums = []; for(let p=0;p<W*H;p+=3) if(mm[p] && orig[p*4+3]>200 && os(p*4)>=300) lums.push(os(p*4));
+    lums.sort((a,b)=>a-b);
+    const hairLum = Math.max(380, lums[Math.floor(lums.length*.15)] || 0);   // darkest normal hair shading
+    const nearTank = morph(morph(wide,true),true);   // only the tips touching the old tank fade
+    for(let p=0;p<W*H;p++){ const i=p*4, x=p%W, y=p/W|0;
+      // hair line art is warm/tinted; thin neutral-black bits are leftovers of the tank (straps, rims)
+      const tinted = orig[i]-orig[i+2]>10 || Math.max(orig[i],orig[i+1],orig[i+2])-Math.min(orig[i],orig[i+1],orig[i+2])>28;
+      const isHair = mm[p] && orig[i+3]>0 && os(i)>=300, isLine = dark[p] && !wide[p] && nearHair[p] && tinted;
+      if(!isHair && !isLine) continue;
+      let t = 1;
+      if(isHair && nearTank[p] && x>=x0 && x<x1 && y>=cal.top-cal.w*.2 && y<hemY) t = Math.min(1, Math.max(.05, os(i)/hairLum));
+      hd.data[i]=Math.min(255,orig[i]/t); hd.data[i+1]=Math.min(255,orig[i+1]/t); hd.data[i+2]=Math.min(255,orig[i+2]/t);
+      hd.data[i+3]=orig[i+3]*t; }
+    hctx.putImageData(hd,0,0);
+    out.hair = hc.toDataURL('image/png');
+  }
+  return out;
+}
+async function loadAvatars(){
+  // the preview always uses the event character (char-front.js / char-back.js);
+  // drop avatars an older version of this page let people upload
+  lsSet('chibiAvFront', null); lsSet('chibiAvBack', null);
+  const f = window.CHAR_FRONT, b = window.CHAR_BACK;
+  try{ AV.front = f ? await prepAvatar(f, null, false) : null; }catch(e){ AV.front = null; }
+  try{ AV.back = b ? await prepAvatar(b, AV.front, true) : null; }catch(e){ AV.back = null; }
+  render();
+}
+function avatarPanel(s, side, x, y){
+  const av = AV[side];
+  if(!av) return `<svg x="${x}" y="${y}" width="290" height="356" viewBox="0 0 320 560" preserveAspectRatio="xMidYMax meet">${characterSVG(s, side, 'c'+side)}</svg>`;
+  // the front pose is slightly turned: centre the collar under the neck rather than on the torso
+  const nudgeX = side==='front' ? 2.5 : 0, nudgeY = side==='front' ? -3 : 0;
+  const sc = av.w/120*AV.adj.s/100, tx = av.cx + nudgeX + AV.adj.x - 120*sc, ty = av.top + nudgeY + AV.adj.y - 20*sc;
+  // same framing for both views: head to hips, sized from the torso width
+  const k = av.w/56, vw = 262*k, vh = 323*k, vx = av.cx - vw/2, vy = av.headTop - 17*k;
+  return `<svg x="${x}" y="${y}" width="290" height="356" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMax meet">
+    <image href="${av.base}" width="${av.W}" height="${av.H}"/>
+    <g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${sc.toFixed(4)})">${shirtSVG(s, side, 'a'+side)}</g>
+    ${av.hair ? `<image href="${av.hair}" width="${av.W}" height="${av.H}"/>` : ''}
+  </svg>`;
+}
+
+// ---------- stage ----------
+function stageSVG(s){
+  let rays = '';
+  for(let i=0;i<24;i+=2){
+    const a1=(i*15-90)*Math.PI/180, a2=((i+1)*15-90)*Math.PI/180, cx=300, cy=300, R=900;
+    rays += `<path d="M${cx} ${cy} L${(cx+R*Math.cos(a1)).toFixed(1)} ${(cy+R*Math.sin(a1)).toFixed(1)} L${(cx+R*Math.cos(a2)).toFixed(1)} ${(cy+R*Math.sin(a2)).toFixed(1)} Z"/>`;
+  }
+  let bush = '', leaves = '';
+  for(let x=-20,i=0;x<640;x+=22,i++){
+    const y = 205 + Math.sin(i*1.7)*8 + Math.cos(i*.6)*6, r = 24 + (i%3)*3;
+    bush += `<circle cx="${x}" cy="${y.toFixed(1)}" r="${r}"/>`;
+    leaves += `<circle cx="${x-7}" cy="${(y-8).toFixed(1)}" r="5"/><circle cx="${x+8}" cy="${(y+3).toFixed(1)}" r="4"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 380" id="stageSvg">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4479b"/><stop offset=".45" stop-color="#e98d8e"/><stop offset=".72" stop-color="#fbd27e"/></linearGradient></defs>
+    <rect width="600" height="380" fill="url(#sky)"/>
+    <g fill="#fff" opacity=".09">${rays}</g>
+    <g fill="#4fb52f">${bush}</g><g fill="#8fe05a" transform="translate(0 5)">${bush}</g><g fill="#b8f07c" opacity=".7">${leaves}</g>
+    <path d="M-20 280 Q300 228 620 280 V400 H-20Z" fill="#fbf0f2"/>
+    ${avatarPanel(s,'front',8,24)}
+    ${avatarPanel(s,'back',302,24)}
+  </svg>`;
+}
+function flatSVG(s, side){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 6 232 198">${shirtSVG(s, side, 'f'+side)}</svg>`;
+}
+
+// ---------- logo ----------
+const c40 = document.createElement('canvas'); c40.width = c40.height = 40;
+function drawHQ(ctx, img, w, h, dx, dy, dw, dh){
+  let src = img, sw = w, sh = h;
+  while(sw/2 >= dw && sh/2 >= dh && sw > 2 && sh > 2){
+    const t = document.createElement('canvas'); t.width = Math.round(sw/2); t.height = Math.round(sh/2);
+    const tc = t.getContext('2d'); tc.imageSmoothingQuality='high'; tc.drawImage(src,0,0,t.width,t.height);
+    src = t; sw = t.width; sh = t.height;
+  }
+  ctx.drawImage(src, dx, dy, dw, dh);
+}
+function processLogo(){
+  const ctx = c40.getContext('2d'); ctx.clearRect(0,0,40,40);
+  if(S.src){
+    const w=S.srcW, h=S.srcH; let dw, dh;
+    if(S.fit==='stretch'){dw=40;dh=40}
+    else{const k=(S.fit==='cover'?Math.max:Math.min)(40/w,40/h); dw=w*k; dh=h*k}
+    dw*=S.scale/100; dh*=S.scale/100;
+    const dx=(40-dw)/2+S.ox, dy=(40-dh)/2+S.oy;
+    const exact = w===40 && h===40 && Math.abs(dw-40)<.01 && Math.abs(dh-40)<.01;
+    ctx.imageSmoothingEnabled = !exact; ctx.imageSmoothingQuality='high';
+    drawHQ(ctx, S.src, w, h, exact?Math.round(dx):dx, exact?Math.round(dy):dy, dw, dh);
+  }
+  S.logoURL = c40.toDataURL('image/png');
+  const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=false; z.clearRect(0,0,120,120); z.drawImage(c40,0,0,120,120);
+  const meta = $('#logoMeta');
+  if(S.isDefault){
+    meta.innerHTML = `<b>คลิกหรือลากไฟล์โลโก้มาวาง</b>ตอนนี้ใช้โลโก้ตัวอย่างอยู่<br>PNG พื้นใส แนะนำขนาด 40×40 px`;
+  } else {
+    const ok = S.srcW===40 && S.srcH===40;
+    meta.innerHTML = `<b class="fname">${esc(S.srcName)}</b>ขนาดเดิม ${S.srcW}×${S.srcH} px<br>`+
+      (ok ? `<span class="badge ok">✓ ขนาดถูกต้อง 40×40</span>` : `<span class="badge warn">ย่อ/จัดให้เป็น 40×40 อัตโนมัติ</span>`);
+  }
+}
+function loadFile(f){
+  if(!f || !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    Object.assign(S,{src:img, srcName:f.name, srcW:img.naturalWidth, srcH:img.naturalHeight, isDefault:false, scale:100, ox:0, oy:0});
+    syncLogoInputs(); processLogo(); render();
+  };
+  img.onerror = () => toast('เปิดไฟล์นี้ไม่ได้');
+  img.src = url;
+}
+async function defaultLogo(){
+  try{ await document.fonts.load(`800 64px 'Baloo 2'`); }catch(e){}
+  const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d');
+  x.textAlign='center'; x.lineJoin='round';
+  x.font = `800 66px ${NUM_FONT}`;
+  const g = x.createLinearGradient(0,70,0,125); g.addColorStop(0,'#ff86c4'); g.addColorStop(1,'#e2328d');
+  x.strokeStyle='#fff'; x.lineWidth=26; x.strokeText('Chibi',100,122);
+  x.strokeStyle='#6b2c94'; x.lineWidth=17; x.strokeText('Chibi',100,122);
+  x.strokeStyle='#ffe33f'; x.lineWidth=8; x.strokeText('Chibi',100,122);
+  x.fillStyle=g; x.fillText('Chibi',100,122);
+  x.font = `800 22px ${NUM_FONT}`; x.strokeStyle='#fff'; x.lineWidth=6; x.strokeText('PLANET',100,150);
+  x.fillStyle='#2f74e0'; x.fillText('PLANET',100,150);
+  Object.assign(S,{src:c, srcW:200, srcH:200, srcName:'', isDefault:true, scale:100, ox:0, oy:0, fit:'contain'});
+  syncLogoInputs(); processLogo(); render();
+}
+function syncLogoInputs(){
+  $('#scale').value=S.scale; $('#oScale').textContent=S.scale+'%';
+  $('#ox').value=S.ox; $('#oOx').textContent=S.ox; $('#oy').value=S.oy; $('#oOy').textContent=S.oy;
+}
+
+// ---------- UI ----------
+function buildSwatches(){
+  document.querySelectorAll('.swatches').forEach(box=>{
+    const key = box.dataset.key;
+    box.innerHTML = PALETTE.map(p=>`<button class="sw" style="background:${p.hex};--ck:${lum(p.hex)>.7?'#333':'#fff'}" data-hex="${p.hex}" title="${p.name}" aria-label="${p.name}"></button>`).join('')
+      + `<label class="sw custom" title="เลือกสีเอง"><span class="dot"></span><input type="color" aria-label="เลือกสีเอง"></label>`;
+    box.addEventListener('click', e=>{ const b=e.target.closest('button.sw'); if(!b) return; S[key]=b.dataset.hex; render(); });
+    box.querySelector('input').addEventListener('input', e=>{ S[key]=e.target.value; render(); });
+  });
+}
+function summaryText(){
+  return `• แบบเสื้อ: ${S.type==='tee'?'แขนสั้น':'แขนกุด'}
+• สีหลัก: ${colorName(S.main)}
+• สีรอง (ขอบเสื้อ): ${colorName(S.trim)}
+• ของตกแต่ง: ${{bow:'โบว์',cross:'กากบาท',none:'ไม่รับ'}[S.deco]}
+• สีของตกแต่ง: ${S.deco==='none'?'-':colorName(S.decoColor)}`;
+}
+function render(){
+  $('#stage').innerHTML = stageSVG(S);
+  $('#flatFront').innerHTML = flatSVG(S,'front');
+  $('#flatBack').innerHTML = flatSVG(S,'back');
+  document.querySelectorAll('#typePills .pill').forEach(b=>b.setAttribute('aria-pressed', b.dataset.type===S.type));
+  document.querySelectorAll('#decoPills .pill').forEach(b=>b.setAttribute('aria-pressed', b.dataset.deco===S.deco));
+  document.querySelectorAll('#rank button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.rank===S.rank));
+  document.querySelectorAll('#fitSeg button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.fit===S.fit));
+  document.querySelectorAll('.swatches').forEach(box=>{
+    const v = S[box.dataset.key].toLowerCase(); let found=false;
+    box.querySelectorAll('button.sw').forEach(b=>{const on=b.dataset.hex.toLowerCase()===v; found ||= on; b.setAttribute('aria-pressed',on)});
+    const cu = box.querySelector('.custom'); cu.setAttribute('aria-pressed', !found);
+    cu.querySelector('.dot').style.setProperty('--c', found ? 'transparent' : v);
+    cu.querySelector('input').value = v.length===7 ? v : '#000000';
+  });
+  $('#secDecoColor').classList.toggle('disabled', S.deco==='none');
+  $('#vType').textContent = S.type==='tee'?'แขนสั้น':'แขนกุด';
+  $('#vMain').textContent = colorName(S.main);
+  $('#vTrim').textContent = colorName(S.trim);
+  $('#vDeco').textContent = {bow:'โบว์',cross:'กากบาท',none:'ไม่รับ'}[S.deco];
+  $('#vDecoColor').textContent = S.deco==='none'?'-':colorName(S.decoColor);
+  $('#summary').textContent = summaryText();
+}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),1800)}
+
+// ---------- export ----------
+let fontCssCache = null;
+async function embeddedFontCSS(){
+  if(fontCssCache!==null) return fontCssCache;
+  try{
+    let css = await (await fetch('https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&text=0123456789')).text();
+    for(const u of [...css.matchAll(/url\((https:[^)]+)\)/g)].map(m=>m[1])){
+      const blob = await (await fetch(u)).blob();
+      const data = await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
+      css = css.split(u).join(data);
+    }
+    fontCssCache = css;
+  }catch(e){ fontCssCache = ''; }
+  return fontCssCache;
+}
+async function exportPNG(){
+  const btn=$('#btnExport'); btn.disabled=true;
+  try{
+    const css = await embeddedFontCSS();
+    const svg = $('#stageSvg').cloneNode(true);
+    svg.setAttribute('width',1400); svg.setAttribute('height',1200);
+    if(css){const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=css;svg.insertBefore(st,svg.firstChild)}
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+    const img = new Image();
+    await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+    const c=document.createElement('canvas'); c.width=1400; c.height=1200; c.getContext('2d').drawImage(img,0,0);
+    URL.revokeObjectURL(url);
+    download(c.toDataURL('image/png'), `chibi-shirt-${S.type}-rank${S.rank}.png`);
+  }catch(e){ toast('ส่งออกภาพไม่สำเร็จ'); }
+  btn.disabled=false;
+}
+function download(href,name){const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+// ---------- wire up ----------
+buildSwatches();
+$('#rank').innerHTML = Array.from({length:10},(_,i)=>`<button data-rank="${i+1}">${i+1}</button>`).join('');
+$('#typePills').addEventListener('click',e=>{const b=e.target.closest('.pill');if(b){S.type=b.dataset.type;render()}});
+$('#decoPills').addEventListener('click',e=>{const b=e.target.closest('.pill');if(b){S.deco=b.dataset.deco;render()}});
+$('#fitSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.preventDefault();S.fit=b.dataset.fit;processLogo();render()}});
+for(const [id,key,out,suf] of [['scale','scale','oScale','%'],['ox','ox','oOx',''],['oy','oy','oOy','']]){
+  $('#'+id).addEventListener('input',e=>{S[key]=+e.target.value;$('#'+out).textContent=S[key]+suf;processLogo();render()});
+}
+$('#pixel').addEventListener('change',e=>{S.pixel=e.target.checked;render()});
+$('#rank').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.rank=b.dataset.rank;render()}});
+$('#year').addEventListener('input',e=>{S.year=e.target.value.replace(/\D/g,'').slice(0,4);e.target.value=S.year;render()});
+$('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
+const drop=$('#drop');
+drop.addEventListener('click',e=>{if(e.target.id!=='file')$('#file').click(); e.preventDefault()});
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f)loadFile(f)});
+$('#btnDl40').addEventListener('click',()=>download(S.logoURL,'logo-40x40.png'));
+$('#btnResetLogo').addEventListener('click',defaultLogo);
+$('#btnExport').addEventListener('click',exportPNG);
+$('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  $('.preview').dataset.view=b.dataset.view;
+  document.querySelectorAll('#viewSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+$('#btnCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(summaryText());toast('คัดลอกแล้ว')}catch(e){toast('คัดลอกไม่ได้ — เลือกข้อความในกล่องสรุปแทน')}});
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{Object.assign(S,PRESETS[b.dataset.preset]);render()}));
+$('#btnRandom').addEventListener('click',()=>{
+  const r=()=>PALETTE[Math.floor(Math.random()*10)].hex;
+  Object.assign(S,{type:Math.random()<.5?'tee':'tank',main:r(),trim:r(),deco:['bow','cross','none'][Math.floor(Math.random()*3)],decoColor:r()});render();
+});
+render();
+defaultLogo();
+loadAvatars();
+loadShirtLayers();
+document.fonts.ready.then(render);
+</script>
+</body>
+</html>
