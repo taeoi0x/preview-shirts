@@ -225,6 +225,8 @@
           <div class="row" id="bgTolRow" hidden><span>ความแรงการลบ</span><input type="range" id="bgTol" min="5" max="120" value="40"><output id="oBgTol">40</output></div>
           <p class="hint">สำหรับรูปที่ไม่ได้ทำพื้นใส ระบบลบสีพื้นรอบรูปให้ ถ้าลบไม่หมดให้เพิ่มความแรง ถ้ากินเข้าไปในโลโก้ให้ลดลง</p>
         </div>
+        <label class="check"><input type="checkbox" id="crisp" checked>เพิ่มความคมชัด (ช่วยรูปใหญ่ที่ลายละเอียด)</label>
+        <label class="check"><input type="checkbox" id="sticker">ใส่ขอบขาวรอบโลโก้ (เห็นชัดบนเสื้อทุกสี)</label>
         <label class="check"><input type="checkbox" id="pixel">ดูแบบพิกเซลจริงในเกม (40×40)</label>
         <p class="hint">ในเกมโลโก้มีแค่ 40×40 พิกเซล รายละเอียดเล็ก ๆ จะหายหรือแตกได้ — ใช้ลายเรียบ ตัวใหญ่ สีตัดกัน จะชัดที่สุด</p>
         <div class="toolbar" style="margin-top:10px">
@@ -261,7 +263,7 @@ const PRESETS = {
   A:{type:'tee', main:P('ม่วง'), trim:P('เหลือง'), deco:'bow', decoColor:P('ชมพู')},
   B:{type:'tank', main:P('ดำ'), trim:P('ชมพู'), deco:'cross', decoColor:P('ม่วง')}
 };
-const S = Object.assign({rank:'10', year:'2026', fit:'contain', scale:100, ox:0, oy:0, pixel:false,
+const S = Object.assign({rank:'10', year:'2026', fit:'contain', scale:100, ox:0, oy:0, pixel:false, crisp:true, sticker:false,
   logoURL:'', src:null, srcName:'', srcW:0, srcH:0, isDefault:true}, PRESETS.A);
 
 const $ = s => document.querySelector(s);
@@ -596,6 +598,36 @@ function drawHQ(ctx, img, w, h, dx, dy, dw, dh){
   }
   ctx.drawImage(src, dx, dy, dw, dh);
 }
+// unsharp mask on the 40x40 result, plus a steeper alpha curve so glows don't turn into haze
+function crispen(ctx){
+  const id = ctx.getImageData(0,0,40,40), d = id.data, s = new Uint8ClampedArray(d), N = 40;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const i = (y*N+x)*4; if(!s[i+3]) continue;
+    for(let c=0;c<3;c++){
+      let sum=0, wsum=0;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        const xx=x+dx, yy=y+dy; if(xx<0||yy<0||xx>=N||yy>=N) continue;
+        const j=(yy*N+xx)*4, wgt=(dx?1:2)*(dy?1:2)*s[j+3]/255; sum+=s[j+c]*wgt; wsum+=wgt; }
+      const blur = wsum ? sum/wsum : s[i+c];
+      d[i+c] = s[i+c] + 0.9*(s[i+c]-blur);
+    }
+    const a = s[i+3]/255; d[i+3] = 255*Math.min(1, Math.max(0, (a-.15)/.55));
+  }
+  ctx.putImageData(id,0,0);
+}
+// 1px white sticker border around the logo: keeps it readable on any shirt colour
+function addSticker(ctx){
+  const id = ctx.getImageData(0,0,40,40), d = id.data, N = 40, solid = p => d[p*4+3] > 110;
+  const ring = [];
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const p=y*N+x; if(solid(p)) continue;
+    let touch = false;
+    for(let dy=-1;dy<=1 && !touch;dy++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx, yy=y+dy;
+      if(xx>=0&&yy>=0&&xx<N&&yy<N&&solid(yy*N+xx)){ touch=true; break; } }
+    if(touch) ring.push(p); }
+  for(const p of ring){ const i=p*4, a=d[i+3]/255;   // blend the existing soft edge over white
+    d[i]=d[i]*a+255*(1-a); d[i+1]=d[i+1]*a+255*(1-a); d[i+2]=d[i+2]*a+255*(1-a); d[i+3]=255; }
+  ctx.putImageData(id,0,0);
+}
 function processLogo(){
   const ctx = c40.getContext('2d'); ctx.clearRect(0,0,40,40);
   if(S.src){
@@ -607,6 +639,9 @@ function processLogo(){
     const exact = w===40 && h===40 && Math.abs(dw-40)<.01 && Math.abs(dh-40)<.01;
     ctx.imageSmoothingEnabled = !exact; ctx.imageSmoothingQuality='high';
     drawHQ(ctx, S.src, w, h, exact?Math.round(dx):dx, exact?Math.round(dy):dy, dw, dh);
+    // big detailed images lose their lines when squeezed to 40px: sharpen and firm up soft edges
+    if(S.crisp && dw < w/2) crispen(ctx);
+    if(S.sticker) addSticker(ctx);
   }
   S.logoURL = c40.toDataURL('image/png');
   const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=!S.pixel; z.imageSmoothingQuality='high'; z.clearRect(0,0,120,120); z.drawImage(c40,0,0,120,120);
@@ -797,6 +832,8 @@ for(const [id,key,out,suf] of [['scale','scale','oScale','%'],['ox','ox','oOx','
   $('#'+id).addEventListener('input',e=>{S[key]=+e.target.value;$('#'+out).textContent=S[key]+suf;processLogo();render()});
 }
 $('#pixel').addEventListener('change',e=>{S.pixel=e.target.checked;processLogo();render()});
+$('#crisp').addEventListener('change',e=>{S.crisp=e.target.checked;processLogo();render()});
+$('#sticker').addEventListener('change',e=>{S.sticker=e.target.checked;processLogo();render()});
 $('#bgOn').addEventListener('change',e=>{BG.on=e.target.checked;applyBackground()});
 let bgTimer; $('#bgTol').addEventListener('input',e=>{BG.tol=+e.target.value;$('#oBgTol').textContent=BG.tol;
   clearTimeout(bgTimer); bgTimer=setTimeout(applyBackground,60);});
