@@ -105,6 +105,16 @@
   .drop{position:relative;border:2px dashed #c9d9f6;border-radius:16px;padding:12px;display:flex;gap:14px;align-items:center;background:#f7faff;cursor:pointer}
   .drop input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
   .drop .pickBtn{display:inline-block;margin-top:8px;pointer-events:none}
+  .lib{margin-top:12px}
+  .libHead{font-size:13px;color:var(--muted);margin-bottom:8px}
+  .libRow{display:flex;gap:10px;flex-wrap:wrap}
+  .lg{position:relative;width:58px;height:58px;border-radius:12px;border:2px solid var(--line);cursor:pointer;padding:4px;display:grid;place-items:center}
+  .lg img{width:100%;height:100%;object-fit:contain;display:block}
+  .lg.def{background:#fff;font-size:12px;font-weight:700;color:var(--pink-d)}
+  .lg[aria-pressed="true"]{border-color:var(--pink);box-shadow:0 0 0 3px rgba(240,90,166,.22)}
+  .lg:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+  .lg .del{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:#e5213a;color:#fff;font-size:14px;line-height:16px;padding:0;cursor:pointer;font-weight:700}
+  @media (pointer:coarse){.lg .del{width:26px;height:26px;top:-10px;right:-10px}}
   .bgSw{display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid rgba(0,0,0,.25);vertical-align:-3px;margin-left:4px}
   .drop.over{border-color:var(--pink);background:#fff0f7}
   .checker{background-color:#fff;background-image:linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%),linear-gradient(45deg,#e8e8ee 25%,transparent 25%,transparent 75%,#e8e8ee 75%);background-size:16px 16px;background-position:0 0,8px 8px}
@@ -212,6 +222,7 @@
           <!-- the input itself covers the box: phones only open the picker on a real tap on it -->
           <input type="file" id="file" accept="image/*" aria-label="เลือกรูปโลโก้">
         </div>
+        <div class="lib" id="logoLib" hidden></div>
         <div class="row"><span>การจัดวาง</span>
           <div class="seg" id="fitSeg">
             <button data-fit="contain">พอดี</button><button data-fit="cover">เต็มกรอบ</button><button data-fit="stretch">ยืด</button>
@@ -645,6 +656,7 @@ function processLogo(){
   } else cHi.getContext('2d').clearRect(0,0,HI,HI);
   S.logoURL = c40.toDataURL('image/png');
   S.logoHiURL = cHi.toDataURL('image/png');
+  if(LIB.active) saveActiveSettings();   // each saved logo keeps its own size/position/background settings
   const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=true; z.imageSmoothingQuality='high'; z.clearRect(0,0,120,120);
   if(S.pixel){ z.imageSmoothingEnabled=false; z.drawImage(c40,0,0,120,120); } else z.drawImage(cHi,0,0,120,120);
   const meta = $('#logoMeta');
@@ -710,23 +722,86 @@ function applyBackground(){
   $('#bgSwatch').style.background = BG.color ? `rgb(${BG.color.join(',')})` : 'transparent';
   processLogo(); render();
 }
-function loadFile(f){
+// ---------- saved logos ----------
+// Every uploaded logo is kept in this browser (IndexedDB) with its own settings, so people can
+// switch between versions. Nothing leaves the device; if storage is unavailable the gallery
+// still works for the current visit.
+const LIB = {db:null, items:[], active:null}, LIB_MAX = 20;
+const lsGet = k => { try{ return localStorage.getItem(k) }catch(e){ return null } };
+function idbOpen(){ return new Promise((res,rej)=>{ const r = indexedDB.open('chibi-shirt-preview',1);
+  r.onupgradeneeded = () => r.result.createObjectStore('logos',{keyPath:'id'});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function idbDo(mode, fn){ return new Promise((res,rej)=>{ if(!LIB.db) return res(null);
+  const tx = LIB.db.transaction('logos',mode), q = fn(tx.objectStore('logos'));
+  tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); }
+const record = it => ({id:it.id, name:it.name, blob:it.blob, settings:it.settings, added:it.added});
+async function initLibrary(lastId){
+  try{
+    LIB.db = await idbOpen();
+    const all = await idbDo('readonly', st => st.getAll()) || [];
+    LIB.items = all.sort((a,b)=>a.added-b.added).map(r => ({...r, url:URL.createObjectURL(r.blob)}));
+  }catch(e){ LIB.db = null; }
+  const last = LIB.items.find(i => i.id === lastId);
+  if(last) await openLogo(last); else renderLibrary();
+}
+function logoSettings(){ return {fit:S.fit, scale:S.scale, ox:S.ox, oy:S.oy, crisp:S.crisp, bgOn:BG.on, bgTol:BG.tol}; }
+let libSaveTimer;
+function saveActiveSettings(){
+  const it = LIB.items.find(i => i.id === LIB.active); if(!it) return;
+  it.settings = logoSettings();
+  clearTimeout(libSaveTimer);
+  libSaveTimer = setTimeout(() => idbDo('readwrite', st => st.put(record(it))).catch(()=>{}), 300);
+}
+function openLogo(it){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      Object.assign(S,{orig:img, origW:img.naturalWidth, origH:img.naturalHeight, srcName:it.name, isDefault:false});
+      prepWork(img);
+      const st = it.settings;
+      if(st){ Object.assign(S,{fit:st.fit, scale:st.scale, ox:st.ox, oy:st.oy, crisp:st.crisp}); BG.on = st.bgOn; BG.tol = st.bgTol; }
+      else {
+        Object.assign(S,{fit:'contain', scale:100, ox:0, oy:0});
+        // no transparency and a plain-coloured border: almost surely a background to remove
+        BG.on = !BG.hasAlpha && BG.uniform >= .6;
+        if(BG.on) toast('ลบพื้นหลังให้อัตโนมัติแล้ว — ปิดได้ที่ "ลบพื้นหลังรูป"');
+      }
+      LIB.active = it.id; lsSet('chibiLogoActive', it.id);
+      $('#bgSection').hidden = false;
+      syncLogoInputs(); applyBackground(); renderLibrary();
+      res(true);
+    };
+    img.onerror = () => { toast('เปิดไฟล์นี้ไม่ได้ — ลองใช้ไฟล์ PNG หรือ JPG'); res(false); };
+    img.src = it.url;
+  });
+}
+async function loadFile(f){
   if(!f) return;
   // some phones report an empty type, so only reject files that clearly are not images
   if(f.type && !f.type.startsWith('image/')) return toast('กรุณาเลือกไฟล์รูปภาพ');
-  const url = URL.createObjectURL(f), img = new Image();
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    Object.assign(S,{orig:img, origW:img.naturalWidth, origH:img.naturalHeight, srcName:f.name, isDefault:false, scale:100, ox:0, oy:0});
-    prepWork(img);
-    // no transparency and a plain-coloured border: almost surely a background to remove
-    BG.on = !BG.hasAlpha && BG.uniform >= .6;
-    $('#bgSection').hidden = false;
-    syncLogoInputs(); applyBackground();
-    if(BG.on) toast('ลบพื้นหลังให้อัตโนมัติแล้ว — ปิดได้ที่ "ลบพื้นหลังรูป"');
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); toast('เปิดไฟล์นี้ไม่ได้ — ลองใช้ไฟล์ PNG หรือ JPG'); };
-  img.src = url;
+  const it = {id:'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), name:f.name||'logo', blob:f,
+              settings:null, added:Date.now(), url:URL.createObjectURL(f)};
+  LIB.items.push(it);
+  if(!await openLogo(it)){ LIB.items.pop(); URL.revokeObjectURL(it.url); renderLibrary(); return; }
+  while(LIB.items.length > LIB_MAX) await removeLogo(LIB.items[0].id, true);
+  try{ await idbDo('readwrite', st => st.put(record(it))); }
+  catch(e){ toast('เก็บรูปไว้ในเบราว์เซอร์ไม่ได้ — ใช้ได้แค่รอบนี้'); }
+  renderLibrary();
+}
+async function removeLogo(id, quiet){
+  const i = LIB.items.findIndex(x => x.id === id); if(i < 0) return;
+  const [it] = LIB.items.splice(i,1); URL.revokeObjectURL(it.url);
+  try{ await idbDo('readwrite', st => st.delete(id)); }catch(e){}
+  if(LIB.active === id && !quiet) await defaultLogo(); else renderLibrary();
+}
+function renderLibrary(){
+  const box = $('#logoLib');
+  box.hidden = !LIB.items.length;
+  if(!LIB.items.length){ box.innerHTML=''; return; }
+  box.innerHTML = `<div class="libHead">โลโก้ที่เคยอัปโหลด — กดเพื่อสลับ</div><div class="libRow">
+    <div class="lg def" role="button" tabindex="0" data-id="" aria-pressed="${!LIB.active}" title="โลโก้ตัวอย่าง">ตัวอย่าง</div>` +
+    LIB.items.map(it => `<div class="lg checker" role="button" tabindex="0" data-id="${it.id}" aria-pressed="${it.id===LIB.active}" title="${esc(it.name)}">
+      <img src="${it.url}" alt="${esc(it.name)}"><button class="del" data-del="${it.id}" aria-label="ลบ ${esc(it.name)}">×</button></div>`).join('') + `</div>`;
 }
 async function defaultLogo(){
   try{ await document.fonts.load(`800 64px 'Baloo 2'`); }catch(e){}
@@ -742,11 +817,13 @@ async function defaultLogo(){
   x.fillStyle='#2f74e0'; x.fillText('PLANET',100,150);
   Object.assign(S,{src:c, srcW:200, srcH:200, srcName:'', isDefault:true, scale:100, ox:0, oy:0, fit:'contain'});
   BG.work = null; $('#bgSection').hidden = true;
-  syncLogoInputs(); processLogo(); render();
+  LIB.active = null; lsSet('chibiLogoActive', null);
+  syncLogoInputs(); processLogo(); render(); renderLibrary();
 }
 function syncLogoInputs(){
   $('#scale').value=S.scale; $('#oScale').textContent=S.scale+'%';
   $('#ox').value=S.ox; $('#oOx').textContent=S.ox; $('#oy').value=S.oy; $('#oOy').textContent=S.oy;
+  $('#crisp').checked=S.crisp; $('#bgTol').value=BG.tol; $('#oBgTol').textContent=BG.tol;
 }
 
 // ---------- UI ----------
@@ -861,6 +938,14 @@ drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
 document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f)loadFile(f)});
 $('#btnDl40').addEventListener('click',()=>download(S.logoURL,'logo-40x40.png'));
 $('#btnResetLogo').addEventListener('click',defaultLogo);
+$('#logoLib').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if(del){ e.stopPropagation(); if(confirm('ลบโลโก้นี้ออกจากที่เก็บไว้?')) removeLogo(del.dataset.del); return; }
+  const lg = e.target.closest('.lg'); if(!lg) return;
+  const it = LIB.items.find(i => i.id === lg.dataset.id);
+  if(it){ if(it.id !== LIB.active) openLogo(it); } else if(LIB.active) defaultLogo();
+});
+$('#logoLib').addEventListener('keydown', e => { if((e.key==='Enter'||e.key===' ') && e.target.classList.contains('lg')){ e.preventDefault(); e.target.click(); } });
 $('#btnExport').addEventListener('click',exportPNG);
 $('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   $('.preview').dataset.view=b.dataset.view;
@@ -872,7 +957,8 @@ $('#btnRandom').addEventListener('click',()=>{
   Object.assign(S,{type:Math.random()<.5?'tee':'tank',main:r(),trim:r(),deco:['bow','cross','none'][Math.floor(Math.random()*3)],decoColor:r()});render();
 });
 render();
-defaultLogo();
+// show the sample logo first, then reopen the logo used last time (read before defaultLogo clears it)
+{ const lastLogo = lsGet('chibiLogoActive'); defaultLogo().then(() => initLibrary(lastLogo)); }
 // keep the preview behind a loader until the real character and shirt layers are both ready
 $('#btnExport').disabled = true;
 Promise.allSettled([loadAvatars(), loadShirtLayers()]).then(()=>{
