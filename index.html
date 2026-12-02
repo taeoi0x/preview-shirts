@@ -225,9 +225,9 @@
           <div class="row" id="bgTolRow" hidden><span>ความแรงการลบ</span><input type="range" id="bgTol" min="5" max="120" value="40"><output id="oBgTol">40</output></div>
           <p class="hint">สำหรับรูปที่ไม่ได้ทำพื้นใส ระบบลบสีพื้นรอบรูปให้ ถ้าลบไม่หมดให้เพิ่มความแรง ถ้ากินเข้าไปในโลโก้ให้ลดลง</p>
         </div>
-        <label class="check"><input type="checkbox" id="crisp" checked>เพิ่มความคมชัด (ช่วยรูปใหญ่ที่ลายละเอียด)</label>
+        <label class="check"><input type="checkbox" id="crisp" checked>เพิ่มความคมชัดให้ไฟล์ 40×40 (ช่วยรูปใหญ่ที่ลายละเอียด)</label>
         <label class="check"><input type="checkbox" id="pixel">ดูแบบพิกเซลจริงในเกม (40×40)</label>
-        <p class="hint">ในเกมโลโก้มีแค่ 40×40 พิกเซล รายละเอียดเล็ก ๆ จะหายหรือแตกได้ — ใช้ลายเรียบ ตัวใหญ่ สีตัดกัน จะชัดที่สุด</p>
+        <p class="hint">พรีวิวแสดงโลโก้แบบความละเอียดสูงให้ดูชัด ๆ — ไฟล์ที่ใช้ในเกมคือ 40×40 (ติ๊กด้านบนเพื่อดู) ลายเรียบ ตัวใหญ่ สีตัดกัน จะชัดที่สุดในเกม</p>
         <div class="toolbar" style="margin-top:10px">
           <button class="btn" id="btnDl40">ดาวน์โหลดโลโก้ 40×40</button>
           <button class="btn ghost" id="btnResetLogo">ใช้โลโก้ตัวอย่าง</button>
@@ -397,7 +397,9 @@ function shirtSVG(s, side, uid){
   let o = `<image href="${composeShirt(s, side)}" x="${(tx-P*k).toFixed(2)}" y="${(ty-P*k).toFixed(2)}" width="${((m.w+2*P)*k).toFixed(2)}" height="${((m.h+2*P)*k).toFixed(2)}"/>`;
   if(front){
     const size = m.logo.size*k, cx = tx + m.logo.cx*k, cy = ty + m.logo.cy*k;
-    if(s.logoURL) o += `<image href="${s.logoURL}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
+    // sharp high-res logo by default; the real 40x40 pixels when "ดูแบบพิกเซลจริง" is on
+    const href = s.pixel ? s.logoURL : (s.logoHiURL || s.logoURL);
+    if(href) o += `<image href="${href}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
   } else {
     const nc = s.deco==='none' ? s.trim : s.decoColor;
     const outer = s.deco==='none' ? mix(s.trim,'#1a1020',.35) : s.trim;
@@ -588,6 +590,7 @@ function flatSVG(s, side){
 
 // ---------- logo ----------
 const c40 = document.createElement('canvas'); c40.width = c40.height = 40;
+const HI = 320, cHi = document.createElement('canvas'); cHi.width = cHi.height = HI;
 function drawHQ(ctx, img, w, h, dx, dy, dw, dh){
   let src = img, sw = w, sh = h;
   while(sw/2 >= dw && sh/2 >= dh && sw > 2 && sh > 2){
@@ -627,9 +630,16 @@ function processLogo(){
     drawHQ(ctx, S.src, w, h, exact?Math.round(dx):dx, exact?Math.round(dy):dy, dw, dh);
     // big detailed images lose their lines when squeezed to 40px: sharpen and firm up soft edges
     if(S.crisp && dw < w/2) crispen(ctx);
-  }
+    // same layout at 8x for the on-screen preview: the big item view would otherwise show the
+    // 40px version stretched and blurry (in game the shirt is drawn small, near 40px)
+    const hx = cHi.getContext('2d'), K = HI/40; hx.clearRect(0,0,HI,HI);
+    hx.imageSmoothingEnabled = Math.max(w,h) > 64; hx.imageSmoothingQuality='high';   // tiny pixel-art logos stay crisp
+    drawHQ(hx, S.src, w, h, dx*K, dy*K, dw*K, dh*K);
+  } else cHi.getContext('2d').clearRect(0,0,HI,HI);
   S.logoURL = c40.toDataURL('image/png');
-  const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=!S.pixel; z.imageSmoothingQuality='high'; z.clearRect(0,0,120,120); z.drawImage(c40,0,0,120,120);
+  S.logoHiURL = cHi.toDataURL('image/png');
+  const z = $('#zoom').getContext('2d'); z.imageSmoothingEnabled=true; z.imageSmoothingQuality='high'; z.clearRect(0,0,120,120);
+  if(S.pixel){ z.imageSmoothingEnabled=false; z.drawImage(c40,0,0,120,120); } else z.drawImage(cHi,0,0,120,120);
   const meta = $('#logoMeta');
   if(S.isDefault){
     meta.innerHTML = `<b>คลิกหรือลากไฟล์โลโก้มาวาง</b>ตอนนี้ใช้โลโก้ตัวอย่างอยู่<br>PNG พื้นใส แนะนำขนาด 40×40 px`;
