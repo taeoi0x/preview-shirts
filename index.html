@@ -402,11 +402,18 @@ function shirtSVG(s, side, uid){
     if(href) o += `<image href="${href}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
   } else {
     const nc = s.deco==='none' ? s.trim : s.decoColor;
-    const outer = s.deco==='none' ? mix(s.trim,'#1a1020',.35) : s.trim;
+    let outer = s.deco==='none' ? mix(s.trim,'#1a1020',.35) : s.trim;
+    // keep the number readable whatever the colours: a light fill gets a dark inner ring (and
+    // a dark year pill), and the outer ring is pushed away from the inner ring when they blend
+    const DARK = '#2a1630', lightFill = lum(nc) > .7;
+    const ring = lightFill ? mix(nc, DARK, .8) : '#fff';
+    const cdist = (a,b) => { const p=hexToRgb(a), q=hexToRgb(b); return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]); };
+    if(cdist(outer, ring) < 90) outer = lum(ring) > .5 ? mix(outer, DARK, .6) : mix(outer, '#fff', .65);
+    const pill = lightFill ? ring : '#fff';
     const base = ty + m.logo.cy*k + 22;
     const num = (stroke,w) => `<text x="120" y="${base.toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="58" fill="${nc}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke">${esc(s.rank)}</text>`;
-    o += num(mix(outer,'#2a1630',.25),15) + num(outer,12) + num('#fff',6);
-    o += `<rect x="91" y="${(base+7).toFixed(1)}" width="58" height="23" rx="11.5" fill="#fff" stroke="${outer}" stroke-width="2.6"/>`;
+    o += num(mix(outer,DARK,.25),15) + num(outer,12) + num(ring,6);
+    o += `<rect x="91" y="${(base+7).toFixed(1)}" width="58" height="23" rx="11.5" fill="${pill}" stroke="${outer}" stroke-width="2.6"/>`;
     o += `<text x="120" y="${(base+24.5).toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="17" fill="${nc}">${esc(s.year)}</text>`;
   }
   return o;
