@@ -265,7 +265,7 @@
 <!-- default avatars as base64 (window.CHAR_FRONT / window.CHAR_BACK); char-back.js is optional -->
 <script src="char-front.js"></script>
 <script src="char-back.js"></script>
-<script src="shirt-data.js"></script>
+<script src="template-data.js"></script>
 
 <script>
 const PALETTE = [
@@ -291,131 +291,56 @@ function lum(h){const[r,g,b]=hexToRgb(h);return(.299*r+.587*g+.114*b)/255}
 function colorName(hex){const p=PALETTE.find(p=>p.hex.toLowerCase()===hex.toLowerCase());return p?p.name:'กำหนดเอง '+hex.toUpperCase()}
 
 // ---------- shirt (local coords 240 x 200) ----------
-// The shirt is built from the in-game reference art (shirt-data.js): each part is a luminance
-// map that gets tinted with the chosen color, so the original soft shading is kept.
-const SH = {};
+// Shirts are built from the official 125x125 template layers (template-data.js), stacked like
+// the game does: trim at the bottom, main colour in the middle, decoration on top. Palette
+// colours use their own pre-coloured files; a custom colour tints the white version.
+const TPL = {}, TPL_SIZE = 125;
+const TPL_TORSO = {l:37, r:89, top:28};      // chest span at y=70 and collar top, same for both cuts
+const LOGO_BOX = {x:43, y:42, size:40};      // where the 40x40 logo sits on the 125x125 shirt
 const shirtCache = new Map();
-const SHIRT_PAD = 4;   // room around the sprite for the outline
 async function loadShirtLayers(){
-  if(!window.SHIRT_DATA) return;
-  const get = async url => { const i = await loadImg(url); const c = document.createElement('canvas'); c.width=i.width; c.height=i.height;
-    const x = c.getContext('2d'); x.drawImage(i,0,0); return x.getImageData(0,0,i.width,i.height); };
-  for(const t of ['tee','tank']){
-    const m = SHIRT_DATA[t];
-    SH[t] = {m, body: await get(m.body.img), trim: await get(m.trim.img), deco: await get(m.deco.img)};
-  }
+  if(!window.SHIRT_TPL) return;
+  const load = urls => Promise.all(urls.map(loadImg));
+  for(const t of ['tee','tank']) TPL[t] = {main: await load(SHIRT_TPL[t].main), trim: await load(SHIRT_TPL[t].trim)};
+  TPL.bow = await load(SHIRT_TPL.bow); TPL.cross = await load(SHIRT_TPL.cross);
   render();
 }
-function tint(src, hex, lref, std){
-  const [R,G,B] = hexToRgb(hex), out = new ImageData(src.width, src.height), s = src.data, o = out.data;
-  const k = 0.055/Math.max(std,7);  // the black tank has very faint shading; do not over-amplify its noise
-  for(let i=0;i<s.length;i+=4){
-    if(!s[i+3]) continue;
-    const dl = Math.max(-0.62, Math.min(0.38, (s[i]-lref)*k));
-    if(dl<0){ o[i]=R*(1+dl); o[i+1]=G*(1+dl); o[i+2]=B*(1+dl); }
-    else { o[i]=R+(255-R)*dl; o[i+1]=G+(255-G)*dl; o[i+2]=B+(255-B)*dl; }
-    o[i+3]=s[i+3];
-  }
-  const c = document.createElement('canvas'); c.width=src.width; c.height=src.height; c.getContext('2d').putImageData(out,0,0);
+function tplLayer(imgs, hex){
+  const i = PALETTE.findIndex(p => p.hex.toLowerCase() === hex.toLowerCase());
+  if(i >= 0) return imgs[i];
+  // custom colour: multiply the white layer by it (keeps the template shading), then restore its alpha
+  const c = document.createElement('canvas'); c.width = c.height = TPL_SIZE; const x = c.getContext('2d');
+  x.drawImage(imgs[0],0,0);
+  x.globalCompositeOperation = 'multiply'; x.fillStyle = hex; x.fillRect(0,0,TPL_SIZE,TPL_SIZE);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(imgs[0],0,0);
   return c;
-}
-// Bow and crosses are simple shapes, so they are drawn as smooth vectors (cutting them out of
-// the reference left jagged edges); placement follows the side seams of the reference art.
-function drawDeco(ctx, m, kind, color){
-  const T = m.torso, H = T.bot - T.top, sc = (T.r - T.l)/138;
-  const row = y => Math.max(0, Math.min(m.h-1, Math.round(y)));
-  const light = mix(color,'#ffffff',.38), dark = mix(color,'#2a1630',.32), line = mix(color,'#2a1630',.45);
-  const shaded = (path, x0, y0, x1, y1) => {
-    const g = ctx.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,light); g.addColorStop(.45,color); g.addColorStop(1,dark);
-    ctx.fillStyle = g; ctx.fill(path); ctx.strokeStyle = line; ctx.lineWidth = 1.4; ctx.stroke(path);
-  };
-  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if(kind==='bow'){
-    // in-game look: a stitched seam line ending in a small bow whose loops are hollow rings
-    // drooping to the sides, a diamond knot, and two long rounded tails of different length
-    const seam = y => m.edgeL[row(y)] + 15*sc;
-    const yk = T.top + H*.88;   // knot on the top edge of the hem band
-    // exactly three stitches running up from the knot
-    const dash = 8*sc, gap = 5.5*sc;
-    ctx.lineWidth = 3*sc; ctx.strokeStyle = mix(color,'#ffffff',.08); ctx.beginPath();
-    for(let i=0;i<3;i++){ const y1 = yk - 7*sc - i*(dash+gap), y0 = y1 - dash; ctx.moveTo(seam(y0), y0); ctx.lineTo(seam(y1), y1); }
-    ctx.stroke();
-    ctx.translate(seam(yk), yk); ctx.scale(sc, sc);
-    const soft = mix(color,'#2a1630',.22);
-    const part = (d, holes, x0,y0,x1,y1) => {
-      const p = new Path2D(d);
-      for(const [cx,cy,rx,ry,r] of holes||[]){ const h = new Path2D(); h.ellipse(cx,cy,rx,ry,r,0,Math.PI*2); p.addPath(h); }
-      const g = ctx.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,light); g.addColorStop(.5,color); g.addColorStop(1,dark);
-      ctx.fillStyle = g; ctx.fill(p,'evenodd'); ctx.strokeStyle = soft; ctx.lineWidth = .9; ctx.stroke(p);
-    };
-    // tails (behind the loops)
-    part('M-1.5 2 C-4 10 -8 19 -11.5 28 C-12.5 31.5 -9 33.5 -6.5 31 C-3.5 23 -.5 13 1.5 3 Z', null, 0,0,0,33);
-    part('M.5 2 C1.5 15 2.5 30 3.5 45 C3.8 49 8.6 49 9.2 45 C8.6 30 6 15 2.8 2 Z', null, 0,0,0,49);
-    // hollow loops
-    part('M0 -1 C-7 -6 -18 0 -23 13 C-24.5 19 -17.5 22 -11 19 C-5 16 -1.5 8 0 -1 Z', [[-12,10.8,5.4,3.6,-.75]], 0,-4,0,21);
-    part('M0 -1 C7 -5 16.5 -.5 20 10 C21 15.5 15 18 9.5 15 C4.5 12.5 1.5 6.5 0 -1 Z', [[10.4,8.4,4.8,3.2,.6]], 0,-4,0,18);
-    // soft highlights on the upper edge of each loop
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(-4,-2.5); ctx.quadraticCurveTo(-13,-2,-18,7); ctx.moveTo(4,-2); ctx.quadraticCurveTo(12,-1.5,15.5,5); ctx.stroke();
-    // diamond knot
-    part('M0 -4.5 L4 .5 L0 5.5 L-4 .5 Z', null, 0,-4.5,0,5.5);
-    ctx.fillStyle = 'rgba(255,255,255,.7)';
-    ctx.beginPath(); ctx.moveTo(0,-2.6); ctx.lineTo(1.7,0); ctx.lineTo(0,1.6); ctx.lineTo(-1.7,0); ctx.closePath(); ctx.fill();
-  } else {
-    const yc = T.top + H*.79;
-    for(const [x, flip] of [[m.edgeL[row(yc)] + 5*sc, 1], [m.edgeR[row(yc)] - 5*sc, -1]]){
-      ctx.save(); ctx.translate(x, yc); ctx.scale(sc*flip, sc);
-      for(const rot of [Math.PI/4, -Math.PI/4]){
-        ctx.save(); ctx.rotate(rot);
-        const bar = new Path2D(); bar.roundRect(-14,-4,28,8,4); shaded(bar,0,-4,0,4);
-        ctx.restore();
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(-8,-6.5); ctx.lineTo(-3,-1.5); ctx.stroke();
-      ctx.restore();
-    }
-  }
-  ctx.restore();
 }
 function composeShirt(s, side){
   const key = [s.type,side,s.main,s.trim,s.deco,s.decoColor].join('|');
   if(shirtCache.has(key)) return shirtCache.get(key);
-  const L = SH[s.type], m = L.m;
-  const c = document.createElement('canvas'); c.width=m.w; c.height=m.h; const ctx = c.getContext('2d');
-  ctx.drawImage(tint(L.body, s.main, m.body.lref, m.body.std),0,0);
-  ctx.drawImage(tint(L.trim, s.trim, m.trim.lref, m.trim.std),0,0);
-  if(s.deco!=='none') drawDeco(ctx, m, s.deco, s.decoColor);
-  // crisp edge: a thin, slightly deeper shade of each part's own color traced around it
-  const P = SHIRT_PAD, out = document.createElement('canvas'); out.width=m.w+2*P; out.height=m.h+2*P;
-  const o = out.getContext('2d');
-  if(side==='back'){ o.translate(out.width,0); o.scale(-1,1); }
-  o.filter = 'brightness(0.78) saturate(1.25)';
-  for(let a=0;a<12;a++) o.drawImage(c, P+Math.cos(a*Math.PI/6)*1.5, P+Math.sin(a*Math.PI/6)*1.5);
-  o.filter = 'none';
-  o.drawImage(c, P, P);
-  // harden the feathered alpha so the silhouette reads sharp when scaled down onto the avatar
-  o.setTransform(1,0,0,1,0,0);
-  const id = o.getImageData(0,0,out.width,out.height), px = id.data;
-  for(let i=3;i<px.length;i+=4){ const a=px[i]; px[i] = a<48 ? 0 : a>176 ? 255 : (a-48)*2; }
-  o.putImageData(id,0,0);
-  const url = out.toDataURL('image/png');
-  if(shirtCache.size > 60) shirtCache.clear();
+  const T = TPL[s.type], c = document.createElement('canvas'); c.width = c.height = TPL_SIZE;
+  const x = c.getContext('2d');
+  if(side === 'back'){ x.translate(TPL_SIZE,0); x.scale(-1,1); }   // back view: mirrored, so the bow sits on the other side
+  x.drawImage(tplLayer(T.trim, s.trim),0,0);
+  x.drawImage(tplLayer(T.main, s.main),0,0);
+  if(s.deco !== 'none') x.drawImage(tplLayer(TPL[s.deco], s.decoColor),0,0);
+  const url = c.toDataURL('image/png');
+  if(shirtCache.size > 80) shirtCache.clear();
   shirtCache.set(key, url);
   return url;
 }
 // returns the shirt in local coords (torso spans x 60..180, collar top at y 20)
 function shirtSVG(s, side, uid){
-  const L = SH[s.type]; if(!L) return '';
-  const m = L.m, k = 120/(m.torso.r - m.torso.l), front = side==='front';
-  const left = front ? m.torso.l : m.w-1-m.torso.r;
-  const tx = 60 - left*k, ty = 20 - m.torso.top*k;
-  const P = SHIRT_PAD;
-  let o = `<image href="${composeShirt(s, side)}" x="${(tx-P*k).toFixed(2)}" y="${(ty-P*k).toFixed(2)}" width="${((m.w+2*P)*k).toFixed(2)}" height="${((m.h+2*P)*k).toFixed(2)}"/>`;
+  if(!TPL[s.type]) return '';
+  const front = side === 'front', k = 120/(TPL_TORSO.r - TPL_TORSO.l);
+  const left = front ? TPL_TORSO.l : TPL_SIZE - TPL_TORSO.r;
+  const tx = 60 - left*k, ty = 20 - TPL_TORSO.top*k, render = s.pixel ? 'pixelated' : 'auto';
+  let o = `<image href="${composeShirt(s, side)}" x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" width="${(TPL_SIZE*k).toFixed(2)}" height="${(TPL_SIZE*k).toFixed(2)}" style="image-rendering:${render}"/>`;
+  const lx = tx + (front ? LOGO_BOX.x : TPL_SIZE - LOGO_BOX.x - LOGO_BOX.size)*k, ly = ty + LOGO_BOX.y*k, size = LOGO_BOX.size*k;
   if(front){
-    const size = m.logo.size*k, cx = tx + m.logo.cx*k, cy = ty + m.logo.cy*k;
     // sharp high-res logo by default; the real 40x40 pixels when "ดูแบบพิกเซลจริง" is on
     const href = s.pixel ? s.logoURL : (s.logoHiURL || s.logoURL);
-    if(href) o += `<image href="${href}" x="${(cx-size/2).toFixed(2)}" y="${(cy-size/2).toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${s.pixel?'pixelated':'auto'}"/>`;
+    if(href) o += `<image href="${href}" x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" preserveAspectRatio="none" style="image-rendering:${render}"/>`;
   } else {
     // the number and year follow the trim colour (สีรอง), outlined in a deeper shade of it
     const nc = s.trim;
@@ -427,11 +352,11 @@ function shirtSVG(s, side, uid){
     const cdist = (a,b) => { const p=hexToRgb(a), q=hexToRgb(b); return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]); };
     if(cdist(outer, ring) < 90) outer = lum(ring) > .5 ? mix(outer, DARK, .6) : mix(outer, '#fff', .65);
     const pill = lightFill ? ring : '#fff';
-    const base = ty + m.logo.cy*k + 22;
-    const num = (stroke,w) => `<text x="120" y="${base.toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="58" fill="${nc}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke">${esc(s.rank)}</text>`;
+    const cx = lx + size/2, base = ly + size*.62;   // number centred in the logo area, year just below
+    const num = (stroke,w) => `<text x="${cx.toFixed(1)}" y="${base.toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="58" fill="${nc}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke">${esc(s.rank)}</text>`;
     o += num(mix(outer,DARK,.25),15) + num(outer,12) + num(ring,6);
-    o += `<rect x="91" y="${(base+7).toFixed(1)}" width="58" height="23" rx="11.5" fill="${pill}" stroke="${outer}" stroke-width="2.6"/>`;
-    o += `<text x="120" y="${(base+24.5).toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="17" fill="${nc}">${esc(s.year)}</text>`;
+    o += `<rect x="${(cx-29).toFixed(1)}" y="${(base+7).toFixed(1)}" width="58" height="23" rx="11.5" fill="${pill}" stroke="${outer}" stroke-width="2.6"/>`;
+    o += `<text x="${cx.toFixed(1)}" y="${(base+24.5).toFixed(1)}" text-anchor="middle" font-family="${NUM_FONT}" font-weight="800" font-size="17" fill="${nc}">${esc(s.year)}</text>`;
   }
   return o;
 }

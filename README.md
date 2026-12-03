@@ -18,8 +18,11 @@
 | --- | --- |
 | `index.html` | หน้าเว็บทั้งหมด |
 | `char-front.js`, `char-back.js` | รูปตัวละครพรีวิว (หน้า/หลัง) แปลงเป็น base64 จาก `char-front.png`, `char-back.png` |
-| `shirt-data.js` | ชิ้นส่วนเสื้อ (ตัวเสื้อ / ขอบ) แบบแสงเงา สร้างจาก `ref-shirts.png` |
-| `tools/extract-shirts.js` | สคริปต์สร้าง `shirt-data.js` ใหม่จากภาพต้นแบบ |
+| `template/` | Template เสื้อบริษัททางการ ขนาด 125×125 px: `tee-*` แขนสั้น, `tank-*` แขนกุด, `*-main-NN` สีหลัก, `*-trim-NN` สีรอง, `bow-NN` / `cross-NN` ของตกแต่ง (NN = 01–10 ตามลำดับสี ขาว ดำ ม่วง น้ำเงิน ฟ้า เขียว เหลือง ส้ม แดง ชมพู) และ `guide.png` วิธีใช้ |
+| `template-data.js` | ไฟล์จาก `template/` รวมเป็น base64 ให้เปิดหน้าเว็บจากเครื่องได้ |
+| `tools/build-template.js` | สคริปต์สร้าง `template-data.js` ใหม่ |
+
+เสื้อซ้อนเลเยอร์ตาม Template: ล่างสุดสีรอง → กลางสีหลัก → บนสุดของตกแต่ง และวางโลโก้ 40×40 ที่ตำแหน่ง (43, 42) บนเสื้อ 125×125
 
 ## สร้างไฟล์ใหม่
 
@@ -29,8 +32,8 @@
 { printf 'window.CHAR_BACK="data:image/png;base64,'; base64 -w0 char-back.png; printf '";\n'; } > char-back.js
 ```
 
-สร้างชิ้นส่วนเสื้อใหม่จาก `ref-shirts.png` (ต้องมี Node.js):
+ถ้าแก้ไฟล์ใน `template/` ให้สร้าง `template-data.js` ใหม่ (ต้องมี Node.js):
 
 ```bash
-node tools/extract-shirts.js ref-shirts.png shirt-data.js
+node tools/build-template.js
 ```
