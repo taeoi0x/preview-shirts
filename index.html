@@ -301,8 +301,11 @@ const shirtCache = new Map();
 async function loadShirtLayers(){
   if(!window.SHIRT_TPL) return;
   const load = urls => Promise.all(urls.map(loadImg));
-  for(const t of ['tee','tank']) TPL[t] = {main: await load(SHIRT_TPL[t].main), trim: await load(SHIRT_TPL[t].trim)};
-  TPL.bow = await load(SHIRT_TPL.bow); TPL.cross = await load(SHIRT_TPL.cross);
+  // load every layer first and publish them together, so a render in between never sees half a set
+  const all = {};
+  for(const t of ['tee','tank']) all[t] = {main: await load(SHIRT_TPL[t].main), trim: await load(SHIRT_TPL[t].trim)};
+  all.bow = await load(SHIRT_TPL.bow); all.cross = await load(SHIRT_TPL.cross);
+  Object.assign(TPL, all);
   render();
 }
 function tplLayer(imgs, hex){
